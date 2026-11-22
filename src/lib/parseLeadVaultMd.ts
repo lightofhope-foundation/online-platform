@@ -1,7 +1,7 @@
 import type { LeadIntakeView } from "@/lib/leadVault";
 
 const SKIP_H1 =
-  /^(august|muster|sitzungs-unterlagen|bereits|lead|template|daten|probleme|l[öo]sungen|erwartungen|value|konsequenzen|side|therapeut|\d)/i;
+  /^(august|september|oktober|november|dezember|januar|februar|märz|april|mai|juni|juli|july|muster|sitzungs-unterlagen|bereits|lead|template|daten|probleme|l[öo]sungen|erwartungen|value|konsequenzen|side|therapeut|bitte nicht löschen|\d)/i;
 
 export type ParsedLeadVaultPerson = {
   name: string;

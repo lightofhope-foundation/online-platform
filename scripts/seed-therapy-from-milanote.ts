@@ -12,7 +12,8 @@ const ROOT = resolve(__dirname, "../..");
 const ENV_PATH = resolve(__dirname, "../.env.local");
 const SNAPSHOT = resolve(
   ROOT,
-  "knowledge/milanote-therapie-plaetze-2026-09-18.json"
+  process.env.LOH_THERAPY_SNAPSHOT ||
+    "knowledge/milanote-therapie-plaetze-2026-11-22.json"
 );
 
 const THERAPIST_PASSWORD = "LohStaff2026!";
@@ -207,16 +208,34 @@ async function ensureClient(
     .eq("user_id", userId)
     .maybeSingle();
 
+  const { data: existingIntake } = await admin
+    .from("clients")
+    .select("intake_data")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const prevIntake =
+    existingIntake?.intake_data &&
+    typeof existingIntake.intake_data === "object" &&
+    !Array.isArray(existingIntake.intake_data)
+      ? (existingIntake.intake_data as Record<string, unknown>)
+      : {};
+
   const payload = {
     user_id: userId,
     therapist_user_id: therapistUserId,
+    pipeline_status: "client",
     is_paid: false,
     access_revoked: false,
     archived_at: inactive ? now : null,
     intake_data: {
-      source: "milanote_therapie_plaetze_2026-09-18",
+      ...prevIntake,
+      source: "milanote_therapie_plaetze_2026-11-22",
       milanote_name: fullName,
       inactive_or_paused: inactive,
+      therapist_name:
+        typeof prevIntake.therapist_name === "string" && prevIntake.therapist_name
+          ? prevIntake.therapist_name
+          : undefined,
     },
     updated_at: now,
   };
