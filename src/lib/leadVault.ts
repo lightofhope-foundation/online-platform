@@ -79,6 +79,8 @@ export type LeadIntakeView = {
   value_set?: string;
   value_tags?: string[];
   free_notes?: string;
+  /** Bark→Zapier→Notion Infotext (einmalig; nicht mit Probleme verdoppeln) */
+  notion_infotext?: string;
   custom_cards?: CustomIntakeCard[];
 };
 

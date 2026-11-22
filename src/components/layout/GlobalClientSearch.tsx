@@ -5,10 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { resolveNavArea } from "@/lib/navConfig";
 
 type SearchHit = {
-  clientId: string;
+  clientId: string | null;
   name: string;
   email: string | null;
   therapistLabel: string | null;
+  kind?: "client" | "lead" | "pipeline";
   href: string;
 };
 
@@ -103,13 +104,13 @@ export function GlobalClientSearch() {
           queueMicrotask(() => inputRef.current?.focus());
         }}
         className="flex w-full items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3 py-2 text-left text-sm text-white/55 transition hover:border-[#63eca9]/35 hover:bg-white/[0.07] hover:text-white/80"
-        aria-label="Klient suchen"
+        aria-label="Suche Klienten, Leads, Pipeline"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
           <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.6" />
           <path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
-        <span className="flex-1 truncate">Klient suchen …</span>
+        <span className="flex-1 truncate">Klient / Lead / Pipeline …</span>
         <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-white/40 sm:inline">
           ⌘K
         </kbd>
@@ -143,7 +144,7 @@ export function GlobalClientSearch() {
           </div>
 
           <div className="flex items-center justify-between border-b border-white/8 px-3 py-1.5 text-[11px] text-white/40">
-            <span>Schnellzugriff Klientenakte</span>
+            <span>Klienten · Leads · Pipeline</span>
             <span>{matchLabel}</span>
           </div>
 
@@ -158,7 +159,7 @@ export function GlobalClientSearch() {
               </li>
             ) : (
               results.map((hit) => (
-                <li key={hit.clientId}>
+                <li key={`${hit.kind ?? "x"}-${hit.clientId ?? hit.href}`}>
                   <button
                     type="button"
                     onClick={() => {
@@ -176,7 +177,12 @@ export function GlobalClientSearch() {
                         {highlight(hit.name, q)}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-white/40">
-                        {hit.clientId}
+                        {hit.kind === "pipeline"
+                          ? "Pipeline"
+                          : hit.kind === "lead"
+                            ? "Lead"
+                            : "Klient"}
+                        {hit.clientId ? ` · ${hit.clientId}` : ""}
                         {hit.therapistLabel ? ` · ${hit.therapistLabel}` : ""}
                         {hit.email ? ` · ${hit.email}` : ""}
                       </span>

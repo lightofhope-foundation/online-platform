@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { parseIntake, type LeadIntakeView } from "@/lib/leadVault";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
+import { isOnTherapiePlaetzeForTherapist } from "@/lib/therapiePlaetzeAllowlist";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -29,7 +30,8 @@ export type TherapistClientDetail = {
   isAssignedTherapist: boolean;
 };
 
-/** Load assigned clients for therapist Milanote board (active + archived). */
+/** Load assigned clients for therapist Milanote board (active + archived).
+ *  Only names listed on Therapie-Plätze snapshot for this therapist. */
 export async function loadTherapistClientBoard(
   supabase: AdminClient,
   therapistUserId: string
@@ -47,10 +49,22 @@ export async function loadTherapistClientBoard(
   if (rows.length === 0) return { active: [], archived: [] };
 
   const userIds = rows.map((r) => r.user_id);
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("user_id, client_id, first_name, last_name, display_alias")
-    .in("user_id", userIds);
+  const [{ data: profiles }, { data: therapistProfile }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("user_id, client_id, first_name, last_name, display_alias")
+      .in("user_id", userIds),
+    supabase
+      .from("profiles")
+      .select("first_name, display_alias")
+      .eq("user_id", therapistUserId)
+      .maybeSingle(),
+  ]);
+
+  const therapistName =
+    therapistProfile?.display_alias?.trim() ||
+    therapistProfile?.first_name?.trim() ||
+    "";
 
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
 
@@ -60,6 +74,17 @@ export async function loadTherapistClientBoard(
   for (const row of rows) {
     const profile = profileById.get(row.user_id);
     if (!profile?.client_id) continue;
+
+    if (
+      !isOnTherapiePlaetzeForTherapist(
+        therapistName,
+        profile.first_name,
+        profile.last_name,
+        profile.display_alias
+      )
+    ) {
+      continue;
+    }
 
     const name = resolvePersonLabel(
       profile.first_name,

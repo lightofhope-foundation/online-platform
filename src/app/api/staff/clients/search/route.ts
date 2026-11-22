@@ -11,10 +11,12 @@ import { resolvePersonLabel } from "@/lib/formatDisplayName";
 export const dynamic = "force-dynamic";
 
 type SearchHit = {
-  clientId: string;
+  clientId: string | null;
   name: string;
   email: string | null;
   therapistLabel: string | null;
+  /** client | lead | pipeline */
+  kind: "client" | "lead" | "pipeline";
   href: string;
 };
 
@@ -66,7 +68,11 @@ export async function GET(request: Request) {
   }
   const like = `%${safe}%`;
 
-  // Soft-release: plattformweit für alle Staff — ohne N+1 Auth-Lookups
+  const hits: SearchHit[] = [];
+  const seenClientIds = new Set<string>();
+  const seenPipelineIds = new Set<string>();
+
+  // 1) Profiles / clients + leads (role=client covers both pipeline_status)
   const { data: profiles, error } = await admin
     .from("profiles")
     .select("user_id, first_name, last_name, client_id, display_alias")
@@ -75,21 +81,21 @@ export async function GET(request: Request) {
     .or(
       `first_name.ilike.${like},last_name.ilike.${like},client_id.ilike.${like},display_alias.ilike.${like}`
     )
-    .limit(20);
+    .limit(25);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
   const list = profiles ?? [];
-  if (list.length === 0) {
-    return NextResponse.json({ results: [] as SearchHit[], matchCount: 0 });
-  }
-
   const userIds = list.map((p) => p.user_id);
-  const { data: clientRows } = await admin
-    .from("clients")
-    .select("user_id, therapist_user_id, intake_data")
-    .in("user_id", userIds);
+  const { data: clientRows } =
+    userIds.length > 0
+      ? await admin
+          .from("clients")
+          .select("user_id, therapist_user_id, intake_data, pipeline_status")
+          .in("user_id", userIds)
+          .is("deleted_at", null)
+      : { data: [] as { user_id: string; therapist_user_id: string | null; intake_data: unknown; pipeline_status: string | null }[] };
 
   const clientByUser = new Map((clientRows ?? []).map((c) => [c.user_id, c]));
   const therapistIds = [
@@ -114,7 +120,6 @@ export async function GET(request: Request) {
     }
   }
 
-  const hits: SearchHit[] = [];
   for (const p of list) {
     if (!p.client_id) continue;
     const clientRow = clientByUser.get(p.user_id);
@@ -137,15 +142,96 @@ export async function GET(request: Request) {
     const therapistLabel = clientRow?.therapist_user_id
       ? therapistLabelById.get(clientRow.therapist_user_id) ?? null
       : null;
+    const kind =
+      clientRow?.pipeline_status === "lead" ? ("lead" as const) : ("client" as const);
 
+    seenClientIds.add(p.client_id.toLowerCase());
     hits.push({
       clientId: p.client_id,
       name,
       email,
       therapistLabel,
+      kind,
       href: hrefForRoles(roles, p.client_id),
     });
   }
 
-  return NextResponse.json({ results: hits, matchCount: hits.length });
+  // 2) Also match intake email
+  if (hits.length < 20) {
+    const { data: byEmail } = await admin
+      .from("clients")
+      .select("user_id, therapist_user_id, intake_data, pipeline_status")
+      .filter("intake_data->>email", "ilike", like)
+      .is("deleted_at", null)
+      .limit(15);
+    const extraIds = (byEmail ?? [])
+      .map((c) => c.user_id)
+      .filter((id) => !userIds.includes(id));
+    if (extraIds.length) {
+      const { data: extraProfiles } = await admin
+        .from("profiles")
+        .select("user_id, first_name, last_name, client_id, display_alias")
+        .in("user_id", extraIds);
+      for (const p of extraProfiles ?? []) {
+        if (!p.client_id || seenClientIds.has(p.client_id.toLowerCase())) continue;
+        const clientRow = (byEmail ?? []).find((c) => c.user_id === p.user_id);
+        const intake =
+          clientRow?.intake_data &&
+          typeof clientRow.intake_data === "object" &&
+          !Array.isArray(clientRow.intake_data)
+            ? (clientRow.intake_data as Record<string, unknown>)
+            : {};
+        const email =
+          typeof intake.email === "string" ? intake.email.trim() : null;
+        seenClientIds.add(p.client_id.toLowerCase());
+        hits.push({
+          clientId: p.client_id,
+          name: resolvePersonLabel(
+            p.first_name,
+            p.last_name,
+            email,
+            p.display_alias
+          ),
+          email,
+          therapistLabel: null,
+          kind:
+            clientRow?.pipeline_status === "lead" ? "lead" : "client",
+          href: hrefForRoles(roles, p.client_id),
+        });
+      }
+    }
+  }
+
+  // 3) Notion pipeline contacts (open leads without LOH client yet)
+  if (
+    userHasPortalRole(roles, "admin") ||
+    userHasPortalRole(roles, "setter") ||
+    userHasPortalRole(roles, "erstgespraechler") ||
+    userHasPortalRole(roles, "teamlead") ||
+    userHasPortalRole(roles, "setter_closer")
+  ) {
+    const { data: pipeline } = await admin
+      .from("notion_pipeline_contacts")
+      .select("notion_page_id, name, email, phone, therapeut_notion, loh_user_id")
+      .eq("archived", false)
+      .or(`name.ilike.${like},email.ilike.${like},phone.ilike.${like}`)
+      .limit(15);
+    for (const row of pipeline ?? []) {
+      if (seenPipelineIds.has(row.notion_page_id)) continue;
+      seenPipelineIds.add(row.notion_page_id);
+      hits.push({
+        clientId: null,
+        name: row.name || "Pipeline-Kontakt",
+        email: row.email,
+        therapistLabel: row.therapeut_notion,
+        kind: "pipeline",
+        href: `/setter/pipeline/${encodeURIComponent(row.notion_page_id)}`,
+      });
+    }
+  }
+
+  return NextResponse.json({
+    results: hits.slice(0, 30),
+    matchCount: hits.length,
+  });
 }

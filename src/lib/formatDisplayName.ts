@@ -1,4 +1,8 @@
-/** Admin-Kurzname hat Vorrang, sonst „Vorname N.“ */
+/**
+ * Anzeigename für Listen/Akten.
+ * Vor- und Nachname IMMER ausgeschrieben — keine „Vorname N.“-Kürzung.
+ * display_alias nur wenn er nicht selbst gekürzt wirkt (kein einzelner Buchstabe + Punkt).
+ */
 export function resolvePersonLabel(
   firstName: string | null | undefined,
   lastName: string | null | undefined,
@@ -6,11 +10,14 @@ export function resolvePersonLabel(
   displayAlias?: string | null
 ): string {
   const alias = displayAlias?.trim();
-  if (alias) return alias;
+  // Ignore privacy-style aliases like "Lilli R." — full name wins.
+  if (alias && !/^[A-Za-zÄÖÜäöüß]+\s+[A-Za-zÄÖÜäöüß]\.$/.test(alias)) {
+    return alias;
+  }
   return formatDisplayName(firstName, lastName, email);
 }
 
-/** Display name: "Andreas G." from first + last name */
+/** Full name: "Andreas Gretzinger" (never abbreviated). */
 export function formatDisplayName(
   firstName: string | null | undefined,
   lastName: string | null | undefined,
@@ -18,9 +25,7 @@ export function formatDisplayName(
 ): string {
   const first = firstName?.trim();
   const last = lastName?.trim();
-  if (first && last) {
-    return `${first} ${last.charAt(0).toUpperCase()}.`;
-  }
+  if (first && last) return `${first} ${last}`;
   if (first) return first;
   if (last) return last;
   if (email) {

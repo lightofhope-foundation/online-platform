@@ -3,10 +3,12 @@
 import { useState, useTransition, type ReactNode } from "react";
 import type { CustomIntakeCard, LeadIntakeView } from "@/lib/leadVault";
 import { PencilIcon } from "@/components/icons/Icons";
+import { DarkSelect } from "@/components/ui/DarkSelect";
 import { therapistSaveClientIntake } from "@/app/therapist/clients/[slug]/actions";
 import { setterSaveClientIntake } from "@/app/setter/actions";
 import { adminSaveClientIntake } from "@/app/admin/users/[slug]/info/actions";
 import type { ClientIntakeData } from "@/app/setter/actions";
+import type { IntakeStaffNameOptions } from "@/lib/intakeStaffOptions";
 
 type CardKey =
   | "daten"
@@ -110,7 +112,17 @@ type Props = {
   editable?: boolean;
   /** Who persists the intake */
   saveVia?: "therapist" | "setter" | "admin";
+  /** Dropdown choices for Setter / Closer·EG / Therapeut */
+  staffOptions?: IntakeStaffNameOptions;
 };
+
+function nameOptions(names: string[], current?: string | null) {
+  const set = new Set(names.filter(Boolean));
+  if (current?.trim()) set.add(current.trim());
+  return [...set]
+    .sort((a, b) => a.localeCompare(b, "de"))
+    .map((n) => ({ value: n, label: n }));
+}
 
 export function LeadDetailCards({
   name,
@@ -122,6 +134,7 @@ export function LeadDetailCards({
   showTitle = true,
   editable = false,
   saveVia = "therapist",
+  staffOptions,
 }: Props) {
   const [data, setData] = useState<LeadIntakeView>(initial);
   const [editing, setEditing] = useState<CardKey | null>(null);
@@ -315,6 +328,13 @@ export function LeadDetailCards({
     data.session_start ? `Start: ${data.session_start}` : "Start:",
   ].filter(Boolean) as string[];
 
+  const setterOpts = nameOptions(staffOptions?.setters ?? [], draft.setter_name);
+  const closerOpts = nameOptions(staffOptions?.closers ?? [], draft.closer_name);
+  const therapistOpts = nameOptions(
+    staffOptions?.therapists ?? [],
+    draft.therapist_name
+  );
+
   return (
     <div className="space-y-4">
       {showTitle ? (
@@ -343,17 +363,21 @@ export function LeadDetailCards({
           >
             {editing === "daten" ? (
               <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  className={fieldClass()}
+                <DarkSelect
+                  aria-label="Setter"
                   placeholder="Setter"
+                  emptyLabel="— kein Setter —"
                   value={draft.setter_name ?? ""}
-                  onChange={(e) => setDraft({ ...draft, setter_name: e.target.value })}
+                  options={setterOpts}
+                  onChange={(v) => setDraft({ ...draft, setter_name: v || undefined })}
                 />
-                <input
-                  className={fieldClass()}
+                <DarkSelect
+                  aria-label="Closer / EG"
                   placeholder="Closer / EG"
+                  emptyLabel="— kein Closer / EG —"
                   value={draft.closer_name ?? ""}
-                  onChange={(e) => setDraft({ ...draft, closer_name: e.target.value })}
+                  options={closerOpts}
+                  onChange={(v) => setDraft({ ...draft, closer_name: v || undefined })}
                 />
                 <input
                   className={fieldClass()}
@@ -373,11 +397,15 @@ export function LeadDetailCards({
                   value={draft.address ?? ""}
                   onChange={(e) => setDraft({ ...draft, address: e.target.value })}
                 />
-                <input
-                  className={fieldClass()}
+                <DarkSelect
+                  aria-label="Therapeut"
                   placeholder="Therapeut"
+                  emptyLabel="— kein Therapeut —"
                   value={draft.therapist_name ?? ""}
-                  onChange={(e) => setDraft({ ...draft, therapist_name: e.target.value })}
+                  options={therapistOpts}
+                  onChange={(v) =>
+                    setDraft({ ...draft, therapist_name: v || undefined })
+                  }
                 />
                 <input
                   className={fieldClass()}
@@ -475,9 +503,20 @@ export function LeadDetailCards({
                 onChange={(e) => setDraft({ ...draft, problems: e.target.value })}
               />
             ) : (
-              <BulletList text={data.problems} />
+              <BulletList
+                text={
+                  data.problems?.trim()
+                    ? data.problems
+                    : undefined
+                }
+              />
             )}
           </CardShell>
+          {!data.problems?.trim() && data.notion_infotext?.trim() ? (
+            <CardShell title="Infotext" subtitle="Bark / Notion (einmalig)" accent="bg-[#4aabb8]/60">
+              <BulletList text={data.notion_infotext} />
+            </CardShell>
+          ) : null}
           <CardShell
             title="Side Note"
             accent="bg-white/25"
