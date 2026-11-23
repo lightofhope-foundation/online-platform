@@ -582,7 +582,7 @@ export async function createLohLeadFromRpContact(input: {
     setter_name: input.setterName || prev.setter_name,
     closer_name: input.closerName || prev.closer_name,
     source: prev.source ?? input.source,
-  } as Json;
+  } as unknown as Json;
 
   // Don't downgrade existing clients; only create/update as lead if not already client with therapist
   const alreadyClient =
@@ -769,7 +769,7 @@ export async function createLohClientFromContact(input: {
     notion_page_id: input.notionPageId,
     notion_infotext: input.infotext || prev.notion_infotext,
     source: prev.source ?? input.source,
-  } as Json;
+  } as unknown as Json;
 
   if (clientRow) {
     const { error } = await admin

@@ -5,6 +5,7 @@ import { checkAdminAccess } from "@/lib/checkAdminAccess";
 import { checkTherapistAccess } from "@/lib/authRoles";
 import { resolveClientProfileByClientId } from "@/lib/clientVideoUnlock";
 import { userHasPortalRole } from "@/lib/userRoles";
+import type { Json } from "@/lib/database.types";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 export async function staffSetClientOnHold(
@@ -51,7 +52,7 @@ export async function staffSetClientOnHold(
     const { error } = await admin
       .from("clients")
       .update({
-        intake_data: intake,
+        intake_data: intake as Json,
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", resolved.userId);

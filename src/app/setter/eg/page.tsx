@@ -26,18 +26,13 @@ export default async function ErstgespraechlerHomePage() {
     onlyErstgespraechlerUserId: isAdminOrTl ? undefined : user.id,
   });
 
-  // Softlaunch: nur aus Notion-RP (haben notion_page_id / source)
-  const rows = raw
-    .filter((r) => {
-      // fetchStaffPipelineRows doesn't expose intake — filter via detail list below
-      return true;
-    })
-    .map((r) => ({
-      ...r,
-      detail_href: r.detail_href.includes("?")
-        ? `${r.detail_href}&view=eg`
-        : `${r.detail_href}?view=eg`,
-    }));
+  // Softlaunch: EG-Liste; detail_href mit view=eg
+  const rows = raw.map((r) => ({
+    ...r,
+    detail_href: r.detail_href.includes("?")
+      ? `${r.detail_href}&view=eg`
+      : `${r.detail_href}?view=eg`,
+  }));
 
   // Tighten: require erstgespraechler assignment already applied by query;
   // drop rows without notion provenance when we can read intake from a second pass
