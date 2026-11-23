@@ -13,8 +13,9 @@ export function normalizePipelineStatus(
   return "client";
 }
 
+/** Softlaunch: Therapeut-Zuweisung auf Lead erlaubt → wird zum Klienten. */
 export function canAssignTherapist(status: PipelineStatus): boolean {
-  return status === "client";
+  return status === "lead" || status === "client";
 }
 
 export function canConvertLead(status: PipelineStatus): boolean {

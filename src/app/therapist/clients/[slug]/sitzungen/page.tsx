@@ -47,9 +47,9 @@ export default async function TherapistClientSitzungenPage({
   }
 
   try {
-    const { user, supabase } = await checkTherapistAccess();
+    const { user, supabase, roles } = await checkTherapistAccess();
     const resolved = await resolveClientProfileByClientId(supabase, clientId);
-    await assertTherapistOwnsClient(supabase, user.id, resolved.userId);
+    await assertTherapistOwnsClient(supabase, user.id, resolved.userId, roles);
 
     const { data: authUserRes } = await supabase.auth.admin.getUserById(resolved.userId);
     const authUser = authUserRes?.user;

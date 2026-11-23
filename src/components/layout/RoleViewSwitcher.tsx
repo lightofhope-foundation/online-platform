@@ -12,11 +12,27 @@ type RoleView = {
 function resolveActiveId(pathname: string, search: string, views: RoleView[]): string | null {
   if (pathname.startsWith("/admin")) return "admin";
   if (pathname.startsWith("/teamlead")) return "teamlead";
+  // Teamlead öffnet Klienten-Akten unter /therapist/… — Rollenleiste bleibt Teamleitung
+  if (
+    pathname.startsWith("/therapist") &&
+    views.some((v) => v.id === "teamlead") &&
+    !views.some((v) => v.id === "therapist")
+  ) {
+    return "teamlead";
+  }
   if (pathname.startsWith("/therapist")) return "therapist";
   if (pathname.startsWith("/setter")) {
     const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
     if (pathname.startsWith("/setter/eg") || params.get("view") === "eg") {
       return "erstgespraechler";
+    }
+    // Teamlead bearbeitet Leads unter /setter/users
+    if (
+      views.some((v) => v.id === "teamlead") &&
+      !views.some((v) => v.id === "setter") &&
+      !views.some((v) => v.id === "erstgespraechler")
+    ) {
+      return "teamlead";
     }
     if (views.some((v) => v.id === "setter")) return "setter";
     if (views.some((v) => v.id === "erstgespraechler")) return "erstgespraechler";

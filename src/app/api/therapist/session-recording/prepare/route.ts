@@ -4,7 +4,6 @@ import {
   assertTherapistOwnsClient,
   resolveClientProfileByClientId,
 } from "@/lib/clientVideoUnlock";
-import { userHasPortalRole } from "@/lib/userRoles";
 import { buildSessionRecordingStoragePath } from "@/lib/sessionRecordingStorage";
 import {
   getBunnyStorageDirectUploadTarget,
@@ -38,11 +37,7 @@ export async function POST(req: Request) {
     }
 
     const resolved = await resolveClientProfileByClientId(supabase, clientId);
-    const staffOverride =
-      userHasPortalRole(roles, "admin") || userHasPortalRole(roles, "teamlead");
-    if (!staffOverride) {
-      await assertTherapistOwnsClient(supabase, user.id, resolved.userId);
-    }
+    await assertTherapistOwnsClient(supabase, user.id, resolved.userId, roles);
 
     if (!isBunnyStorageConfigured()) {
       return NextResponse.json(

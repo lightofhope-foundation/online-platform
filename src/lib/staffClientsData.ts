@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { encodeClientIdForUrl } from "@/lib/clientId";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
 import {
   normalizePipelineStatus,
@@ -34,11 +35,19 @@ type ProfileRow = {
 
 function detailHrefForArea(
   area: "admin" | "therapist" | "setter" | "teamlead",
-  clientId: string
+  clientId: string,
+  pipelineStatus?: PipelineStatus
 ): string {
-  const slug = clientId.toLowerCase();
+  const slug = encodeClientIdForUrl(clientId);
   if (area === "admin") return `/admin/users/${slug}/info`;
   if (area === "therapist") return `/therapist/clients/${slug}`;
+  if (area === "teamlead") {
+    // Klienten → Therapeut-Akte inkl. Sitzungsakte; Leads → Setter-Akte
+    if (pipelineStatus === "lead" || pipelineStatus === "lost") {
+      return `/setter/users/${slug}`;
+    }
+    return `/therapist/clients/${slug}`;
+  }
   return `/setter/users/${slug}`;
 }
 
@@ -97,14 +106,21 @@ export async function fetchStaffPipelineRows(
   if (clients.length === 0) return [];
 
   const userIds = clients.map((c) => c.user_id);
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("user_id, client_id, first_name, last_name, display_alias, created_at")
-    .in("user_id", userIds)
-    .eq("role", "client");
+  // Chunk .in() — large ID lists break PostgREST/URL limits → empty Teamlead lists
+  const profiles: ProfileRow[] = [];
+  const CHUNK = 120;
+  for (let i = 0; i < userIds.length; i += CHUNK) {
+    const slice = userIds.slice(i, i + CHUNK);
+    const { data } = await supabase
+      .from("profiles")
+      .select("user_id, client_id, first_name, last_name, display_alias, created_at")
+      .in("user_id", slice)
+      .eq("role", "client");
+    profiles.push(...((data ?? []) as ProfileRow[]));
+  }
 
   const profileById = new Map<string, ProfileRow>(
-    (profiles ?? []).map((p) => [p.user_id, p])
+    profiles.map((p) => [p.user_id, p])
   );
 
   const therapistIds = [
@@ -145,7 +161,7 @@ export async function fetchStaffPipelineRows(
         : "— ohne Therapeut —",
       pipeline_status: status,
       created_at: c.created_at ?? p.created_at,
-      detail_href: detailHrefForArea(opts.area, p.client_id),
+      detail_href: detailHrefForArea(opts.area, p.client_id, status),
     });
   }
 
@@ -176,4 +192,23 @@ export function groupRowsByTherapist(rows: StaffPersonRow[]): TherapistGroup[] {
     if (b.therapistKey === "__none__") return -1;
     return a.therapistLabel.localeCompare(b.therapistLabel, "de");
   });
+}
+
+/** Leads have no therapist yet — never group under Julie/Kevin/etc. */
+export function groupLeadsFlat(
+  rows: StaffPersonRow[],
+  label = "Offene Leads"
+): TherapistGroup[] {
+  if (rows.length === 0) return [];
+  return [
+    {
+      therapistKey: "__leads__",
+      therapistLabel: label,
+      rows: rows.map((r) => ({
+        ...r,
+        therapist_user_id: null,
+        therapist_label: "—",
+      })),
+    },
+  ];
 }

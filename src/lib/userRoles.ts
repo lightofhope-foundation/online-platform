@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import type { UserRole } from "@/lib/profileRole";
+import { SOFT_RELEASE } from "@/lib/softRelease";
 
 /** Portal roles per Dincer-Konzept (Mehrfachrollen möglich). */
 export type PortalRole =
@@ -77,6 +78,13 @@ export function userHasSalesAccess(roles: PortalRole[]): boolean {
   );
 }
 
+/** Admin + Teamlead: alle Klienten/Leads bearbeiten, Sitzungsakte einsehen. */
+export function userHasClientStaffOverride(roles: PortalRole[]): boolean {
+  return (
+    userHasPortalRole(roles, "admin") || userHasPortalRole(roles, "teamlead")
+  );
+}
+
 export async function userHasPortalRoleById(
   userId: string,
   role: PortalRole
@@ -102,7 +110,7 @@ export function resolveRoleViewOptions(roles: PortalRole[]): RoleViewOption[] {
   if (userHasPortalRole(roles, "therapist")) {
     options.push({ id: "therapist", label: "Therapeut", href: "/therapist" });
   }
-  if (userHasPortalRole(roles, "setter")) {
+  if (userHasPortalRole(roles, "setter") && SOFT_RELEASE.setterPortal) {
     options.push({ id: "setter", label: "Setter", href: "/setter" });
   }
   if (userHasPortalRole(roles, "erstgespraechler")) {
@@ -114,6 +122,7 @@ export function resolveRoleViewOptions(roles: PortalRole[]): RoleViewOption[] {
   }
   // Legacy-only ohne getrennte Rollen
   if (
+    SOFT_RELEASE.setterPortal &&
     userHasPortalRole(roles, "setter_closer") &&
     !userHasPortalRole(roles, "setter") &&
     !userHasPortalRole(roles, "erstgespraechler")

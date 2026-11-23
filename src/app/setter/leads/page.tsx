@@ -3,8 +3,9 @@ import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedLis
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import {
   fetchStaffPipelineRows,
-  groupRowsByTherapist,
+  groupLeadsFlat,
 } from "@/lib/staffClientsData";
+import { SOFT_RELEASE } from "@/lib/softRelease";
 
 export const dynamic = "force-dynamic";
 
@@ -34,16 +35,18 @@ export default async function SetterLeadsPage() {
             Erstgesprächler wandelt in Klienten um oder markiert verloren.
           </p>
         </div>
-        <Link
-          href="/setter/leads/new"
-          className="rounded-full bg-[#63eca9] px-5 py-2 text-sm font-medium text-black"
-        >
-          + Neuer Lead
-        </Link>
+        {SOFT_RELEASE.manualLeadCreate ? (
+          <Link
+            href="/setter/leads/new"
+            className="rounded-full bg-[#63eca9] px-5 py-2 text-sm font-medium text-black"
+          >
+            + Neuer Lead
+          </Link>
+        ) : null}
       </div>
 
       <StaffPeopleGroupedList
-        groups={groupRowsByTherapist(openLeads)}
+        groups={groupLeadsFlat(openLeads)}
         emptyHint="Keine offenen Leads."
         showPipelineStatus
       />
@@ -52,7 +55,7 @@ export default async function SetterLeadsPage() {
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-white/70">Verloren</h2>
           <StaffPeopleGroupedList
-            groups={groupRowsByTherapist(lostLeads)}
+            groups={groupLeadsFlat(lostLeads, "Verloren")}
             emptyHint=""
             showPipelineStatus
           />

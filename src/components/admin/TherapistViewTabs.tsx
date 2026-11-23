@@ -3,11 +3,16 @@
 import Link from "next/link";
 
 type TherapistViewTabsProps = {
-  active: "list" | "tree" | "board" | "orbit";
+  active: "overview" | "list" | "tree" | "board" | "orbit";
 };
 
 export function TherapistViewTabs({ active }: TherapistViewTabsProps) {
   const tabs = [
+    {
+      id: "overview" as const,
+      label: "Klienten je Therapeut",
+      href: "/admin/therapists/overview",
+    },
     { id: "list" as const, label: "Liste", href: "/admin/therapists" },
     { id: "tree" as const, label: "Strukturbaum", href: "/admin/therapists/tree" },
     { id: "board" as const, label: "Übersicht (3)", href: "/admin/therapists/board" },

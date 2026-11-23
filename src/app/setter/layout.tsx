@@ -1,8 +1,14 @@
 import { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import AppShell from "@/components/AppShell";
+import { PipelineBackgroundSync } from "@/components/setter/PipelineBackgroundSync";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
-import { getUserPortalRoles, userHasPortalRole, userHasSalesAccess } from "@/lib/userRoles";
+import { SOFT_RELEASE } from "@/lib/softRelease";
+import {
+  getUserPortalRoles,
+  userHasPortalRole,
+  userHasSalesAccess,
+} from "@/lib/userRoles";
 
 export const dynamic = "force-dynamic";
 
@@ -11,13 +17,31 @@ export default async function SetterLayout({ children }: { children: ReactNode }
   if (!user) redirect("/login");
 
   const roles = await getUserPortalRoles(user.id);
-  const allowed =
-    userHasPortalRole(roles, "admin") ||
-    userHasPortalRole(roles, "teamlead") ||
-    userHasSalesAccess(roles);
-  if (!allowed) {
-    redirect("/");
+  const isAdminOrTl =
+    userHasPortalRole(roles, "admin") || userHasPortalRole(roles, "teamlead");
+  const isEg = userHasPortalRole(roles, "erstgespraechler");
+  const hasSetter =
+    userHasPortalRole(roles, "setter") ||
+    userHasPortalRole(roles, "setter_closer");
+
+  // Softlaunch: ohne Setter-Portal nur EG / Admin / Teamlead in /setter/*
+  if (!SOFT_RELEASE.setterPortal) {
+    if (!isEg && !isAdminOrTl) {
+      redirect(userHasPortalRole(roles, "therapist") ? "/therapist" : "/");
+    }
+  } else {
+    const allowed = isAdminOrTl || userHasSalesAccess(roles) || isEg;
+    if (!allowed) redirect("/");
   }
 
-  return <AppShell contentWidth="wide">{children}</AppShell>;
+  const bgSync =
+    SOFT_RELEASE.notionLeadboard &&
+    (hasSetter || isAdminOrTl || userHasSalesAccess(roles));
+
+  return (
+    <AppShell contentWidth="wide">
+      <PipelineBackgroundSync enabled={Boolean(bgSync)} />
+      {children}
+    </AppShell>
+  );
 }

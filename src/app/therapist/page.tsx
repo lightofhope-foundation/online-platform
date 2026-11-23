@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { TherapistClientsTable, type TherapistClientRow } from "@/components/therapist/TherapistClientsTable";
 import { checkTherapistAccess } from "@/lib/authRoles";
-import { formatGermanDateTime } from "@/lib/clientId";
-import { resolvePersonLabel } from "@/lib/formatDisplayName";
 
 export const dynamic = "force-dynamic";
 
@@ -16,47 +14,21 @@ function formatFullName(firstName: string | null, lastName: string | null): stri
 export default async function TherapistHomePage() {
   const { user, supabase, profile } = await checkTherapistAccess();
 
-  const { data: assignments } = await supabase
-    .from("clients")
-    .select("user_id, created_at")
-    .eq("therapist_user_id", user.id)
-    .eq("pipeline_status", "client")
-    .is("deleted_at", null);
+  const { loadTherapistClientBoard } = await import("@/lib/therapistClients");
+  const board = await loadTherapistClientBoard(supabase, user.id);
 
-  const clientUserIds = (assignments ?? []).map((a) => a.user_id);
-
-  let profiles: {
-    user_id: string;
-    client_id: string | null;
-    first_name: string | null;
-    last_name: string | null;
-    access_level: number;
-    created_at: string;
-    display_alias: string | null;
-  }[] = [];
-
-  if (clientUserIds.length > 0) {
-    const { data } = await supabase
-      .from("profiles")
-      .select("user_id, client_id, first_name, last_name, access_level, created_at, display_alias")
-      .in("user_id", clientUserIds);
-    profiles = data ?? [];
-  }
-
-  const rows: TherapistClientRow[] = profiles.map((p) => {
-    const detailHref = p.client_id ? `/therapist/clients/${p.client_id.toLowerCase()}` : null;
-    return {
-      user_id: p.user_id,
-      client_id: p.client_id,
-      email: "—",
-      name: resolvePersonLabel(p.first_name, p.last_name, null, p.display_alias),
-      access_level: p.access_level ?? 0,
-      video_progress: 0,
-      created_at: formatGermanDateTime(p.created_at),
-      last_login: "—",
-      detail_href: detailHref,
-    };
-  });
+  // Softlaunch: nur aktive Therapie-Plätze-Klienten (inkl. on hold mit Klammern)
+  const rows: TherapistClientRow[] = board.active.map((c) => ({
+    user_id: c.userId,
+    client_id: c.clientId,
+    email: "—",
+    name: c.name,
+    access_level: 0,
+    video_progress: 0,
+    created_at: "—",
+    last_login: "—",
+    detail_href: c.href,
+  }));
 
   const therapistName = formatFullName(profile?.first_name ?? null, profile?.last_name ?? null);
 
@@ -73,7 +45,7 @@ export default async function TherapistHomePage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <StatCard label="Meine Klient:innen" value={rows.length} />
+        <StatCard label="Meine Klient:innen (aktiv)" value={rows.length} />
         <Link
           href="/therapist/all-clients"
           className="rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-4 transition hover:border-[#63eca9]/35"

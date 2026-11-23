@@ -1,9 +1,15 @@
 import allowlistJson from "@/data/therapiePlaetzeAllowlist.json";
+import metaJson from "@/data/therapiePlaetzeMeta.json";
 import { normalizePersonKey } from "@/lib/parseLeadVaultMd";
 
 type Allowlist = Record<string, string[]>;
 
 const RAW = allowlistJson as Allowlist;
+const ON_HOLD_NAMES = new Set(
+  ((metaJson as { onHold?: string[] }).onHold ?? []).map((n) =>
+    nameKeyFromFull(n)
+  )
+);
 
 function therapistKey(name: string): string {
   return name
@@ -13,12 +19,14 @@ function therapistKey(name: string): string {
     .replace(/ö/g, "oe")
     .replace(/ü/g, "ue")
     .replace(/ä/g, "ae")
-    .split(/\s+/)[0]
+    .split(/\s+/)[0]!
+    .replace(/[^a-z]/g, "")
     .trim();
 }
 
 function nameKeyFromFull(full: string): string {
-  const parts = full.trim().split(/\s+/);
+  const clean = full.replace(/^\(|\)$/g, "").trim();
+  const parts = clean.split(/\s+/);
   return normalizePersonKey(parts[0] ?? "", parts.slice(1).join(" "));
 }
 
@@ -36,7 +44,7 @@ for (const [therapist, names] of Object.entries(RAW)) {
   BY_THERAPIST.set(therapistKey(therapist), set);
 }
 
-/** True if client is listed under this therapist on Therapie-Plätze 22.11. */
+/** Softlaunch: nur Klienten aus aktueller Therapie-Plätze-Liste. */
 export function isOnTherapiePlaetzeForTherapist(
   therapistFirstName: string | null | undefined,
   clientFirstName: string | null | undefined,
@@ -54,6 +62,34 @@ export function isOnTherapiePlaetzeForTherapist(
   return allowed.has(key) || (aliasKey ? allowed.has(aliasKey) : false);
 }
 
+export function isOnAnyTherapiePlaetze(
+  clientFirstName: string | null | undefined,
+  clientLastName: string | null | undefined,
+  displayAlias?: string | null
+): boolean {
+  const key = normalizePersonKey(clientFirstName ?? "", clientLastName ?? "");
+  const aliasKey = displayAlias ? nameKeyFromFull(displayAlias) : "";
+  return ALL.has(key) || (aliasKey ? ALL.has(aliasKey) : false);
+}
+
+export function isPlaetzeOnHoldName(
+  clientFirstName: string | null | undefined,
+  clientLastName: string | null | undefined,
+  displayAlias?: string | null
+): boolean {
+  const key = normalizePersonKey(clientFirstName ?? "", clientLastName ?? "");
+  const aliasKey = displayAlias ? nameKeyFromFull(displayAlias) : "";
+  return ON_HOLD_NAMES.has(key) || (aliasKey ? ON_HOLD_NAMES.has(aliasKey) : false);
+}
+
 export function therapiePlaetzeNameKeys(): Set<string> {
   return ALL;
+}
+
+export function formatClientNameWithHold(
+  name: string,
+  onHold: boolean
+): string {
+  const clean = name.replace(/^\(|\)$/g, "").trim();
+  return onHold ? `(${clean})` : clean;
 }

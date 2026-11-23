@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
+import { recordTherapistAssignmentChange } from "@/lib/clientTherapistHistory";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { ensureTherapySessionsSeeded } from "@/lib/therapySessions";
 import {
@@ -196,11 +197,13 @@ export async function setterAssignTherapist(
       .maybeSingle();
 
     const status = normalizePipelineStatus(clientRow?.pipeline_status);
+    if (status === "lost") {
+      return { ok: false, error: "Verlorene Leads können keinen Therapeuten bekommen." };
+    }
     if (therapistUserId && !canAssignTherapist(status)) {
       return {
         ok: false,
-        error:
-          "Therapeut erst zuweisen, nachdem der Lead zum Klienten gemacht wurde.",
+        error: "Therapeut-Zuweisung für diesen Status nicht erlaubt.",
       };
     }
 
@@ -217,17 +220,23 @@ export async function setterAssignTherapist(
     }
 
     const now = new Date().toISOString();
+    // Softlaunch: Therapeut zuweisen ⇒ Lead wird Klient
+    const nextStatus = therapistUserId ? "client" : status === "client" ? "lead" : status;
     if (clientRow) {
       const { error } = await supabase
         .from("clients")
-        .update({ therapist_user_id: therapistUserId, updated_at: now })
+        .update({
+          therapist_user_id: therapistUserId,
+          pipeline_status: nextStatus,
+          updated_at: now,
+        })
         .eq("user_id", clientUserId);
       if (error) throw error;
     } else {
       const { error } = await supabase.from("clients").insert({
         user_id: clientUserId,
         therapist_user_id: therapistUserId,
-        pipeline_status: "client",
+        pipeline_status: therapistUserId ? "client" : "lead",
         is_paid: false,
         access_revoked: false,
         created_at: now,
@@ -235,6 +244,12 @@ export async function setterAssignTherapist(
       });
       if (error) throw error;
     }
+
+    await recordTherapistAssignmentChange(
+      supabase,
+      clientUserId,
+      therapistUserId
+    );
 
     revalidateStaffLists(clientProfile.client_id);
     return { ok: true };
@@ -468,9 +483,18 @@ export async function setterSaveIntake(
 
     const { data: existingClient } = await supabase
       .from("clients")
-      .select("user_id")
+      .select("user_id, intake_data")
       .eq("user_id", clientUserId)
       .maybeSingle();
+
+    const before =
+      existingClient?.intake_data &&
+      typeof existingClient.intake_data === "object" &&
+      !Array.isArray(existingClient.intake_data)
+        ? (existingClient.intake_data as Record<string, unknown>)
+        : {};
+    const { intakeFieldDiffs } = await import("@/lib/akteHistory");
+    const diffs = intakeFieldDiffs(before, intake as Record<string, unknown>);
 
     const now = new Date().toISOString();
     if (existingClient) {
@@ -500,8 +524,12 @@ export async function setterSaveIntake(
       action: "setter_intake_updated",
       entity: "clients",
       entity_id: clientUserId,
-      before: null,
-      after: { fields: Object.keys(intake) },
+      before: { keys: Object.keys(before) },
+      after: {
+        fields: Object.keys(intake),
+        changed: diffs.map((d) => d.field),
+        diffs,
+      },
     });
 
     revalidateStaffLists(clientProfile.client_id);

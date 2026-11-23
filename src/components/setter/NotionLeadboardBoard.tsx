@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { NotionLeadDetailModal } from "@/components/setter/NotionLeadDetailModal";
+import { PipelineContactDetailModal } from "@/components/setter/PipelineContactDetailModal";
+import type { TherapistOption } from "@/lib/adminTherapistData";
 import {
-  notionLeadDetailPath,
-  type NotionMetaLead,
-} from "@/lib/notion/metaLeads";
+  PIPELINE_STATUS_COLUMN_ORDER,
+  pipelineContactDetailPath,
+  type PipelineBoardLead,
+} from "@/lib/notion/pipelineDb";
 
 function fmtWhen(iso: string) {
   try {
@@ -36,8 +38,11 @@ function fmtDay(iso: string | null) {
 
 const COLUMN_ORDER_SET = [
   "Neuer Kontakt",
+  "nicht erreicht",
   "1st Reminder",
   "2nd Reminder",
+  "3rd Reminder",
+  "antwortet/in Bearbeitung",
   "Setting terminiert",
   "Terminiert EG",
   "Warteliste Set",
@@ -56,7 +61,7 @@ type GroupBy = "statusSet" | "statusEg" | "status";
 type Scope = "all" | "mineSetter" | "mineEg";
 type RpFilter = "all" | "yes" | "no";
 
-function columnKey(lead: NotionMetaLead, groupBy: GroupBy): string {
+function columnKey(lead: PipelineBoardLead, groupBy: GroupBy): string {
   const raw =
     groupBy === "statusEg"
       ? lead.statusEg
@@ -98,18 +103,19 @@ function matchesPerson(field: string | null, aliases: string[]): boolean {
   });
 }
 
-function isLost(lead: NotionMetaLead): boolean {
+function isLost(lead: PipelineBoardLead): boolean {
   return [lead.statusSet, lead.statusEg, lead.status].some((s) =>
     /lost/i.test(s ?? "")
   );
 }
 
 type Props = {
-  leads: NotionMetaLead[];
+  leads: PipelineBoardLead[];
   error: string | null;
   fetchedAt: string;
   /** Name aliases of the logged-in user for "Meine" filters */
   viewerAliases: string[];
+  therapists?: TherapistOption[];
   defaultGroupBy?: GroupBy;
   defaultScope?: Scope;
   emptyHint?: string;
@@ -120,7 +126,8 @@ export function NotionLeadboardBoard({
   error,
   fetchedAt,
   viewerAliases,
-  defaultGroupBy = "statusSet",
+  therapists = [],
+  defaultGroupBy = "status",
   defaultScope = "all",
   emptyHint = "Keine Einträge geladen.",
 }: Props) {
@@ -199,10 +206,10 @@ export function NotionLeadboardBoard({
       ? COLUMN_ORDER_EG
       : groupBy === "statusSet"
         ? COLUMN_ORDER_SET
-        : [];
+        : PIPELINE_STATUS_COLUMN_ORDER;
 
   const buckets = useMemo(() => {
-    const map = new Map<string, NotionMetaLead[]>();
+    const map = new Map<string, PipelineBoardLead[]>();
     for (const lead of filtered) {
       const key = columnKey(lead, groupBy);
       const list = map.get(key) ?? [];
@@ -373,7 +380,7 @@ export function NotionLeadboardBoard({
             Stand Abruf: {fmtWhen(fetchedAt)} · {stats.visible} von {stats.total}{" "}
             geladen · {stats.columns} Spalten · RP sichtbar: {stats.rpYes}
           </span>
-          <span>Nur Lesen · Pipeline Pro / Meta · Klick öffnet Popup</span>
+          <span>Notion-Spiegel · Kontakt ≠ Klient · Klick öffnet Karte</span>
         </div>
       </div>
 
@@ -405,7 +412,7 @@ export function NotionLeadboardBoard({
               </header>
               <ul className="loh-scroll max-h-[58vh] space-y-2 overflow-y-auto p-2">
                 {items.map((lead) => {
-                  const href = notionLeadDetailPath(lead.id);
+                  const href = pipelineContactDetailPath(lead.id);
                   return (
                     <li key={lead.id}>
                       <article className="group relative rounded-xl border border-white/10 bg-black/40 p-3 transition hover:border-[#63eca9]/4 hover:bg-black/55">
@@ -447,13 +454,33 @@ export function NotionLeadboardBoard({
                             <p className="min-w-0 flex-1 text-sm font-medium text-[#63eca9]">
                               {lead.name}
                             </p>
-                            {lead.rp === true ||
-                            /yes|ja|bezahlt/i.test(lead.rpSelect ?? "") ? (
-                              <span className="shrink-0 rounded-md bg-[#63eca9]/18 px-1.5 py-0.5 text-[10px] font-semibold text-[#63eca9]">
-                                RP
-                              </span>
-                            ) : null}
+                            <div className="flex shrink-0 items-center gap-1">
+                              {lead.isClient ? (
+                                <span className="rounded-md bg-sky-400/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                                  Klient
+                                </span>
+                              ) : (
+                                <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/55">
+                                  Kontakt
+                                </span>
+                              )}
+                              {lead.rp === true ||
+                              /yes|ja|bezahlt/i.test(lead.rpSelect ?? "") ? (
+                                <span className="rounded-md bg-[#63eca9]/18 px-1.5 py-0.5 text-[10px] font-semibold text-[#63eca9]">
+                                  RP
+                                </span>
+                              ) : (
+                                <span className="rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] text-white/35">
+                                  RP
+                                </span>
+                              )}
+                            </div>
                           </div>
+                          {groupBy === "status" && lead.status ? (
+                            <p className="mt-1.5 truncate text-[11px] text-white/45">
+                              {lead.status}
+                            </p>
+                          ) : null}
                           <dl className="mt-2 space-y-1 text-[11px] text-white/50">
                             {groupBy !== "status" && lead.status ? (
                               <div className="flex justify-between gap-2">
@@ -521,9 +548,10 @@ export function NotionLeadboardBoard({
         })}
       </div>
 
-      <NotionLeadDetailModal
+      <PipelineContactDetailModal
         leadId={openLead?.id ?? null}
         leadName={openLead?.name ?? null}
+        therapists={therapists}
         onClose={() => setOpenLead(null)}
       />
     </div>

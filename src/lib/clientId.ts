@@ -5,12 +5,37 @@
  * II = first two letters of surname
  * SSS = sequence 001–999 within batch
  * Example: 01angr001 → Andreas Gretzinger, first user in batch 01
+ *
+ * German umlauts (ö/ä/ü) may appear in generated IDs — always NFC-normalize
+ * before compare/lookup, and encodeURIComponent for hrefs.
  */
+
+/** NFC so ö in URL and DB match (avoids 404 on 01bivö137). */
+export function normalizeClientIdForUrl(clientId: string): string {
+  try {
+    return decodeURIComponent(clientId).trim().normalize("NFC").toLowerCase();
+  } catch {
+    return clientId.trim().normalize("NFC").toLowerCase();
+  }
+}
+
+/** Lookup variants for Postgres equality (NFC vs NFD umlauts). */
+export function clientIdLookupVariants(clientId: string): string[] {
+  const nfc = normalizeClientIdForUrl(clientId);
+  const nfd = nfc.normalize("NFD");
+  return [...new Set([nfc, nfd, nfc.toLowerCase(), nfd.toLowerCase()])];
+}
+
+/** Safe path segment for /users/[slug] etc. */
+export function encodeClientIdForUrl(clientId: string): string {
+  return encodeURIComponent(normalizeClientIdForUrl(clientId));
+}
 
 export function namePartTwoLetters(value: string | null | undefined): string {
   const normalized = (value ?? "")
     .trim()
     .toLowerCase()
+    .normalize("NFC")
     .replace(/[^a-zäöüß]/gi, "")
     .slice(0, 2);
   return (normalized + "xx").slice(0, 2);
@@ -26,16 +51,13 @@ export function buildClientIdParts(
   const seq = String(seqNum).padStart(3, "0");
   const first = namePartTwoLetters(firstName);
   const last = namePartTwoLetters(lastName);
-  return `${batch}${first}${last}${seq}`.toLowerCase();
-}
-
-export function normalizeClientIdForUrl(clientId: string): string {
-  return clientId.trim().toLowerCase();
+  return `${batch}${first}${last}${seq}`.toLowerCase().normalize("NFC");
 }
 
 export function isValidClientIdFormat(clientId: string): boolean {
+  const id = normalizeClientIdForUrl(clientId);
   // Allow Unicode letters (e.g. ö in generated IDs from German names)
-  return /^[0-9]{2}\p{L}{4}[0-9]{3}$/iu.test(clientId.trim());
+  return /^[0-9]{2}\p{L}{4}[0-9]{3}$/iu.test(id);
 }
 
 /** German 24h display for unlock dates etc. */

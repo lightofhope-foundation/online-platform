@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import type { Json } from "@/lib/database.types";
+import { formatStaffDisplayName } from "@/lib/displayPersonName";
 import { ensureTherapySessionsSeeded } from "@/lib/therapySessions";
 import {
   mapNotionPageToContact,
@@ -46,13 +47,35 @@ function norm(s: string): string {
     .trim();
 }
 
+const NAME_PARTICLES = new Set([
+  "von",
+  "van",
+  "de",
+  "da",
+  "di",
+  "del",
+  "der",
+  "la",
+  "le",
+  "dos",
+  "das",
+  "do",
+  "y",
+]);
+
+/** Best-effort Vor-/Nachname: Nachname von hinten inkl. Partikel; Rest = Vornamen. */
 function splitName(full: string): { firstName: string; lastName: string } {
   const parts = full.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { firstName: "Kontakt", lastName: "Notion" };
   if (parts.length === 1) return { firstName: parts[0], lastName: "—" };
+  let i = parts.length - 1;
+  while (i > 0 && NAME_PARTICLES.has(parts[i - 1]!.toLowerCase())) {
+    i -= 1;
+  }
+  if (i === 0) i = 1;
   return {
-    firstName: parts[0],
-    lastName: parts.slice(1).join(" "),
+    firstName: parts.slice(0, i).join(" "),
+    lastName: parts.slice(i).join(" "),
   };
 }
 
@@ -229,7 +252,90 @@ async function loadTherapists(): Promise<TherapistRow[]> {
 }
 
 /**
- * Notion Therapeut gesetzt + noch kein LOH-Klient → Auth-User + client anlegen.
+ * Softlaunch: Notion RP=true + noch kein LOH-User → Lead-Akte + EG zuweisen.
+ * (Therapeut-Feld-Provision ist Softlaunch deferred.)
+ */
+export async function provisionLeadsFromNotionRp(opts?: {
+  limit?: number;
+}): Promise<{ provisioned: number; errors: string[] }> {
+  const admin = getSupabaseAdminClient();
+  const egStaff = await loadEgStaff();
+  const errors: string[] = [];
+  let provisioned = 0;
+  const limit = opts?.limit ?? 200;
+
+  const { data: pending, error } = await admin
+    .from("notion_pipeline_contacts")
+    .select(
+      "notion_page_id, name, email, phone, therapieart, infotext, eg_names, setter_names, rp, loh_user_id, notion_last_edited"
+    )
+    .eq("rp", true)
+    .is("loh_user_id", null)
+    .eq("archived", false)
+    .order("notion_last_edited", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(error.message);
+  if (!pending?.length) return { provisioned: 0, errors };
+
+  for (const row of pending) {
+    if (!row.rp) continue;
+    const egRaw = row.eg_names?.split(",")[0]?.trim() ?? "";
+    const egMatch = egRaw ? matchTherapist(egRaw, egStaff) : null;
+    const setterDisplay = formatStaffDisplayName(row.setter_names);
+    const egDisplay =
+      formatStaffDisplayName(row.eg_names) ||
+      (egMatch
+        ? formatStaffDisplayName(
+            egMatch.display_alias ||
+              [egMatch.first_name, egMatch.last_name].filter(Boolean).join(" ")
+          )
+        : "");
+
+    try {
+      const result = await createLohLeadFromRpContact({
+        notionPageId: row.notion_page_id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone,
+        therapieart: row.therapieart,
+        infotext: row.infotext,
+        erstgespraechlerUserId: egMatch?.user_id ?? null,
+        setterName: setterDisplay || null,
+        closerName: egDisplay || null,
+        rpSetAt: row.notion_last_edited,
+        actorId: null,
+        source: "notion_rp_sync",
+      });
+      if (!result.ok) {
+        errors.push(`${row.name}: ${result.error}`);
+        await admin
+          .from("notion_pipeline_contacts")
+          .update({ client_provision_error: result.error })
+          .eq("notion_page_id", row.notion_page_id);
+        continue;
+      }
+      if (!egMatch && row.eg_names?.trim()) {
+        errors.push(
+          `${row.name}: EG „${row.eg_names}“ nicht gematcht (Lead trotzdem angelegt)`
+        );
+      }
+      provisioned += 1;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "RP-Provision fehlgeschlagen";
+      errors.push(`${row.name}: ${msg}`);
+      await admin
+        .from("notion_pipeline_contacts")
+        .update({ client_provision_error: msg })
+        .eq("notion_page_id", row.notion_page_id);
+    }
+  }
+
+  return { provisioned, errors };
+}
+
+/**
+ * @deprecated Softlaunch: use provisionLeadsFromNotionRp. Kept for v2 / Hardlaunch.
  */
 export async function provisionClientsFromNotionTherapeut(): Promise<{
   provisioned: number;
@@ -300,6 +406,254 @@ export async function provisionClientsFromNotionTherapeut(): Promise<{
   }
 
   return { provisioned, errors };
+}
+
+async function loadEgStaff(): Promise<TherapistRow[]> {
+  const admin = getSupabaseAdminClient();
+  const { data: primary } = await admin
+    .from("profiles")
+    .select("user_id, first_name, last_name, display_alias")
+    .in("role", ["erstgespraechler", "therapist", "admin"]);
+
+  const { data: extra } = await admin
+    .from("profile_extra_roles")
+    .select("user_id")
+    .in("role", ["erstgespraechler", "therapist"]);
+
+  const ids = new Set<string>([
+    ...(primary ?? []).map((p) => p.user_id),
+    ...(extra ?? []).map((p) => p.user_id),
+  ]);
+  if (ids.size === 0) return primary ?? [];
+
+  const { data: all } = await admin
+    .from("profiles")
+    .select("user_id, first_name, last_name, display_alias")
+    .in("user_id", [...ids]);
+  return all ?? [];
+}
+
+/** Softlaunch: RP → Lead (kein Therapeut). */
+export async function createLohLeadFromRpContact(input: {
+  notionPageId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  therapieart: string | null;
+  infotext: string | null;
+  erstgespraechlerUserId: string | null;
+  setterName?: string | null;
+  closerName?: string | null;
+  /** Notion last_edited when RP was seen — for Historie */
+  rpSetAt?: string | null;
+  actorId: string | null;
+  source: string;
+}): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
+  const admin = getSupabaseAdminClient();
+
+  const { data: existing } = await admin
+    .from("notion_pipeline_contacts")
+    .select("loh_user_id")
+    .eq("notion_page_id", input.notionPageId)
+    .maybeSingle();
+
+  if (existing?.loh_user_id) {
+    const { data: clientRow } = await admin
+      .from("clients")
+      .select("intake_data, erstgespraechler_user_id")
+      .eq("user_id", existing.loh_user_id)
+      .maybeSingle();
+    const prev =
+      clientRow?.intake_data &&
+      typeof clientRow.intake_data === "object" &&
+      !Array.isArray(clientRow.intake_data)
+        ? (clientRow.intake_data as Record<string, unknown>)
+        : {};
+    const patch: Record<string, unknown> = { ...prev };
+    if (input.setterName && !prev.setter_name) patch.setter_name = input.setterName;
+    if (input.closerName && !prev.closer_name) patch.closer_name = input.closerName;
+    if (input.infotext && !prev.notion_infotext && !prev.problems) {
+      patch.notion_infotext = input.infotext;
+      // Softlaunch: Infotext oft = Setter-Kommentar → Probleme, wenn leer
+      if (!prev.problems) patch.problems = input.infotext;
+    }
+    if (input.phone && !prev.phone) patch.phone = input.phone;
+    if (input.email && !prev.email) patch.email = input.email;
+    if (input.therapieart && !prev.therapieart) patch.therapieart = input.therapieart;
+
+    const updates: Record<string, unknown> = {
+      intake_data: patch as Json,
+      updated_at: new Date().toISOString(),
+    };
+    if (input.erstgespraechlerUserId && !clientRow?.erstgespraechler_user_id) {
+      updates.erstgespraechler_user_id = input.erstgespraechlerUserId;
+    }
+    await admin.from("clients").update(updates).eq("user_id", existing.loh_user_id);
+    return { ok: true, userId: existing.loh_user_id };
+  }
+
+  const email = (input.email?.trim().toLowerCase() ||
+    syntheticEmail(input.notionPageId)).toLowerCase();
+  const { firstName, lastName } = splitName(input.name || "Kontakt");
+
+  let userId: string | null = null;
+  const { data: authData, error: authError } =
+    await admin.auth.admin.createUser({
+      email,
+      password: randomPassword(),
+      email_confirm: true,
+    });
+
+  if (authData?.user) {
+    userId = authData.user.id;
+  } else if (
+    authError &&
+    /already|registered|exists/i.test(authError.message ?? "")
+  ) {
+    for (let page = 1; page <= 20 && !userId; page += 1) {
+      const { data: listed } = await admin.auth.admin.listUsers({
+        page,
+        perPage: 200,
+      });
+      const found = listed?.users?.find(
+        (u) => (u.email ?? "").toLowerCase() === email
+      );
+      if (found) userId = found.id;
+      if (!listed?.users?.length || listed.users.length < 200) break;
+    }
+    if (!userId) {
+      return {
+        ok: false,
+        error: "E-Mail existiert, User konnte nicht aufgelöst werden.",
+      };
+    }
+  } else {
+    return {
+      ok: false,
+      error: authError?.message ?? "Auth-User anlegen fehlgeschlagen",
+    };
+  }
+
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("user_id, role")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!profile) {
+    const { error: profileError } = await admin.from("profiles").insert({
+      user_id: userId,
+      role: "client",
+      first_name: firstName,
+      last_name: lastName,
+    });
+    if (profileError) {
+      return { ok: false, error: profileError.message };
+    }
+  } else if (profile.role !== "client") {
+    return {
+      ok: false,
+      error: `E-Mail gehört bereits zu Rolle „${profile.role}“`,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const { data: clientRow } = await admin
+    .from("clients")
+    .select("user_id, intake_data, pipeline_status, therapist_user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const prev =
+    clientRow?.intake_data &&
+    typeof clientRow.intake_data === "object" &&
+    !Array.isArray(clientRow.intake_data)
+      ? (clientRow.intake_data as Record<string, unknown>)
+      : {};
+
+  const intake = {
+    ...prev,
+    email: email || prev.email,
+    phone: input.phone || prev.phone,
+    therapieart: input.therapieart || prev.therapieart,
+    notion_page_id: input.notionPageId,
+    notion_infotext: input.infotext || prev.notion_infotext,
+    problems: prev.problems || input.infotext || undefined,
+    setter_name: input.setterName || prev.setter_name,
+    closer_name: input.closerName || prev.closer_name,
+    source: prev.source ?? input.source,
+  } as Json;
+
+  // Don't downgrade existing clients; only create/update as lead if not already client with therapist
+  const alreadyClient =
+    clientRow?.pipeline_status === "client" ||
+    Boolean(clientRow?.therapist_user_id);
+
+  if (clientRow) {
+    const { error } = await admin
+      .from("clients")
+      .update({
+        erstgespraechler_user_id: input.erstgespraechlerUserId,
+        pipeline_status: alreadyClient ? clientRow.pipeline_status : "lead",
+        intake_data: intake,
+        updated_at: now,
+      })
+      .eq("user_id", userId);
+    if (error) return { ok: false, error: error.message };
+  } else {
+    const { error } = await admin.from("clients").insert({
+      user_id: userId,
+      therapist_user_id: null,
+      erstgespraechler_user_id: input.erstgespraechlerUserId,
+      pipeline_status: "lead",
+      is_paid: true,
+      access_revoked: false,
+      intake_data: intake,
+      created_at: now,
+      updated_at: now,
+    });
+    if (error) return { ok: false, error: error.message };
+  }
+
+  await admin
+    .from("notion_pipeline_contacts")
+    .update({
+      loh_user_id: userId,
+      client_provision_error: null,
+    })
+    .eq("notion_page_id", input.notionPageId);
+
+  await admin.from("audit_logs").insert({
+    actor_id: input.actorId,
+    action: "notion_rp_provisioned_lead",
+    entity: "clients",
+    entity_id: userId,
+    before: null,
+    after: {
+      notion_page_id: input.notionPageId,
+      erstgespraechler_user_id: input.erstgespraechlerUserId,
+      setter_name: input.setterName,
+      closer_name: input.closerName,
+      rp_set_at: input.rpSetAt ?? now,
+      source: input.source,
+      email,
+    },
+  });
+
+  await admin.from("audit_logs").insert({
+    actor_id: input.actorId,
+    action: "notion_rp_checked",
+    entity: "clients",
+    entity_id: userId,
+    before: { rp: false },
+    after: {
+      rp: true,
+      at: input.rpSetAt ?? now,
+      notion_page_id: input.notionPageId,
+    },
+  });
+
+  return { ok: true, userId };
 }
 
 export async function createLohClientFromContact(input: {
@@ -471,12 +825,17 @@ export async function createLohClientFromContact(input: {
 
 export async function syncNotionPipeline(opts?: {
   source?: string;
+  /** Softlaunch: RP→Lead. Legacy therapeut provision only if explicitly true + provisionMode. */
   provisionClients?: boolean;
+  provisionMode?: "rp_leads" | "therapeut_clients" | "none";
 }): Promise<PipelineSyncResult> {
   const startedAt = new Date().toISOString();
   const admin = getSupabaseAdminClient();
   const source = opts?.source ?? "cron";
   const provisionClients = opts?.provisionClients !== false;
+  const provisionMode =
+    opts?.provisionMode ??
+    (provisionClients ? "rp_leads" : "none");
 
   const { data: runRow, error: runInsertError } = await admin
     .from("notion_sync_runs")
@@ -536,7 +895,11 @@ export async function syncNotionPipeline(opts?: {
 
     let clientsProvisioned = 0;
     let provisionErrors: string[] = [];
-    if (provisionClients) {
+    if (provisionMode === "rp_leads") {
+      const prov = await provisionLeadsFromNotionRp();
+      clientsProvisioned = prov.provisioned;
+      provisionErrors = prov.errors;
+    } else if (provisionMode === "therapeut_clients") {
       const prov = await provisionClientsFromNotionTherapeut();
       clientsProvisioned = prov.provisioned;
       provisionErrors = prov.errors;

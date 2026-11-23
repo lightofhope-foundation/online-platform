@@ -3,7 +3,7 @@ import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedLis
 import { checkTherapistAccess } from "@/lib/authRoles";
 import {
   fetchStaffPipelineRows,
-  groupRowsByTherapist,
+  groupLeadsFlat,
 } from "@/lib/staffClientsData";
 
 export const dynamic = "force-dynamic";
@@ -23,12 +23,12 @@ export default async function TherapistLeadsPage() {
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Leads</h1>
         <p className="mt-1 text-sm text-white/55">
-          Einsehen der Vertriebs-Leads. Zuweisung an Therapeuten erst nach Umwandlung zum
-          Klienten.
+          Vertriebs-Leads ohne Therapeuten-Zuweisung. Therapeuten erscheinen erst nach
+          Umwandlung zum Klienten.
         </p>
       </div>
       <StaffPeopleGroupedList
-        groups={groupRowsByTherapist(rows)}
+        groups={groupLeadsFlat(rows)}
         emptyHint="Keine Leads."
         showPipelineStatus
       />

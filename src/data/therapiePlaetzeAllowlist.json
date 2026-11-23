@@ -1,4 +1,13 @@
 {
+  "omer": [
+    "Muhammed Ali Yalcin",
+    "Giulian Insola",
+    "Fabian Juhre",
+    "Miguel Winkel",
+    "Karim Sahli",
+    "Moritz Tanzer",
+    "Cedric Schulz"
+  ],
   "marla": [
     "Elia Aßmann",
     "Melissa Terzić",
@@ -16,19 +25,27 @@
     "Angelina Steinhauser",
     "Kim Jacobsen",
     "Lea Kim Körtge",
-    "Angelina Srajber",
-    "Oliwia Sempryk"
+    "Angelina Rayda"
   ],
-  "mert": [
-    "Andreas Vetter",
-    "Marcel Bergthaler",
-    "Martin Gaube",
-    "Samira Ghadimi",
-    "Julian Rothaupt",
-    "Jörn Lippke",
-    "Sonja Maria Schardex",
-    "Gianluca Muraca",
-    "Leo Behrens"
+  "soliyana": [
+    "Vanessa Rost",
+    "Eric Lütgens",
+    "Georgia Wade",
+    "Lorena Baxmeier",
+    "Carolin Hoffmann",
+    "Kai Palke",
+    "Lea von Öhsen",
+    "Hanna Licht",
+    "Valeria Hacker",
+    "Sara Elena Santana Sosa",
+    "Nicole Janosch",
+    "Sheila Karagic",
+    "Emma Miller",
+    "Nils Klein",
+    "Cäcilia Jo Anne Roth",
+    "Lars Müsse",
+    "Michelle Goldschmidt",
+    "Jan Tauche"
   ],
   "kevin": [
     "Maurice Becker",
@@ -41,6 +58,25 @@
     "David Kröller",
     "Tobias"
   ],
+  "sandra": [
+    "Alexandra Obermüller",
+    "Angelique Carduck",
+    "Till Müller",
+    "Phil Farber",
+    "Julia Mahdavi",
+    "Cora Anna Kamrowski",
+    "Kevin Ullmann",
+    "Nina Boehnke",
+    "Kathrin Reinold",
+    "Christin Matela",
+    "Bärbel Steiniger",
+    "Jan Kredelbach",
+    "Renate Mirlach",
+    "Katharina Hartmann",
+    "Roman Grjaznov",
+    "Johann Schigunow",
+    "Carolina Hilliger"
+  ],
   "boris": [
     "Karolin Zoladz",
     "Lukas Streitenberger",
@@ -49,14 +85,15 @@
     "Abeline Lingner",
     "Marc Ebbinghaus",
     "Niclas Herbst",
-    "Elisabeth Faust / Elly(Empfehlung von Erwin",
+    "Elisabeth Faust / Elly(Empfehlung von Erwin)",
     "Dustin Kura",
     "Lilli Rudi",
     "Hendrik Otto",
     "Lisa Duschl",
     "Kai Oharek",
     "Mathias Arnold",
-    "Marcel Schwabe"
+    "Marcel Schwabe",
+    "Nicolas Masanetz"
   ],
   "nathalie": [
     "Natalia Zimmermann",
@@ -67,12 +104,37 @@
     "Kim Weingarten",
     "Ester Kobusch"
   ],
+  "klaudija": [
+    "Sandra Ernst",
+    "Levke Humfeldt",
+    "Diana Kunkel",
+    "Annalena Meyer",
+    "Katharina Maus",
+    "Isabella Weigel",
+    "Isabell Pichler",
+    "Emily Gramsch",
+    "Chiara Grandenberger",
+    "Peggy Ansel",
+    "Almina Gudzevic",
+    "Kevin Leber"
+  ],
   "enisa": [
     "Ronja Lins",
     "Jana Weber",
     "Berina",
     "Selina Hof",
     "Afra"
+  ],
+  "mert": [
+    "Andreas Vetter",
+    "Marcel Bergthaler",
+    "Martin Gaube",
+    "Samira Ghadimi",
+    "Julian Rothaupt",
+    "Jörn Lippke",
+    "Sonja Maria Schardex",
+    "Gianluca Muraca",
+    "Leo Behrens"
   ],
   "julie": [
     "Anna Mayra Pfeffer",
@@ -95,68 +157,5 @@
     "Tim Eder",
     "Jane Daul",
     "Kersten Hedrich"
-  ],
-  "omer": [
-    "Muhammed Ali Yalcin",
-    "Giulian Insola",
-    "Fabian Juhre",
-    "Miguel Winkel",
-    "Karim Sahli",
-    "Moritz Tanzer",
-    "Cedric Schulz",
-    "Tony Frank Meese"
-  ],
-  "soliyana": [
-    "Vanessa Rost",
-    "Eric Lütgens",
-    "Georgia Wade",
-    "Lorena Baxmeier",
-    "Carolin Hoffmann",
-    "Kai Palke",
-    "Lea von Öhsen",
-    "Hanna Licht",
-    "Valeria Hacker",
-    "Sara Elena Santana Sosa",
-    "Nicole Janosch",
-    "Sheila Karagic",
-    "Emma Miller",
-    "Nils Klein",
-    "Cäcilia Jo Anne Roth",
-    "Lars Müsse",
-    "Michelle Goldschmidt",
-    "Jan Tauche"
-  ],
-  "klaudija": [
-    "Sandra Ernst",
-    "Levke Humfeldt",
-    "Diana Kunkel",
-    "Annalena Meyer",
-    "Katharina Maus",
-    "Isabella Weigel",
-    "Isabell Pichler",
-    "Emily Gramsch",
-    "Chiara Grandenberger",
-    "Peggy Ansel",
-    "Almina Gudzevic",
-    "Kevin Leber"
-  ],
-  "sandra": [
-    "Alexandra Obermüller",
-    "Angelique Carduck",
-    "Till Müller",
-    "Phil Farber",
-    "Julia Mahdavi",
-    "Cora Anna Kamrowski",
-    "Kevin Ullmann",
-    "Nina Boehnke",
-    "Kathrin Reinold",
-    "Christin Matela",
-    "Bärbel Steiniger",
-    "Jan Kredelbach",
-    "Renate Mirlach",
-    "Katharina Hartmann",
-    "Roman Grjaznov",
-    "Johann Schigunow",
-    "Carolina Hilliger"
   ]
 }

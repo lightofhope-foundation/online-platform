@@ -1,11 +1,22 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SetterHomeTiles } from "@/components/setter/SetterHomeTiles";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
+import { SOFT_RELEASE } from "@/lib/softRelease";
+import { userHasPortalRole } from "@/lib/userRoles";
 
 export const dynamic = "force-dynamic";
 
 export default async function SetterHomePage() {
-  const { supabase } = await checkSetterAccess();
+  // Softlaunch: Setter-Portal aus — EG landet auf /setter/eg
+  if (!SOFT_RELEASE.setterPortal) {
+    redirect("/setter/eg");
+  }
+
+  const { supabase, roles } = await checkSetterAccess();
+  if (userHasPortalRole(roles, "erstgespraechler") && !userHasPortalRole(roles, "setter")) {
+    redirect("/setter/eg");
+  }
 
   const [{ count: leadCount }, { count: clientCount }] = await Promise.all([
     supabase

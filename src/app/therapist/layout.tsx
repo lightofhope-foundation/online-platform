@@ -14,7 +14,11 @@ export default async function TherapistLayout({ children }: { children: ReactNod
 
   try {
     const roles = await getUserPortalRoles(user.id);
-    if (!userHasPortalRole(roles, "therapist")) {
+    const ok =
+      userHasPortalRole(roles, "therapist") ||
+      userHasPortalRole(roles, "admin") ||
+      userHasPortalRole(roles, "teamlead");
+    if (!ok) {
       redirect("/");
     }
   } catch (e) {

@@ -28,8 +28,21 @@ function ClientCard({ item }: { item: TherapistClientBoardItem }) {
           </div>
           <div className="mt-0.5 truncate text-xs text-white/40">{item.clientId}</div>
           <div className="mt-2 text-[11px] uppercase tracking-wide text-white/35">
-            {item.accessRevoked ? "ohne Zugang" : item.archived ? "archiviert" : "aktiv"}
+            {item.accessRevoked
+              ? "ohne Zugang"
+              : item.archiveReason === "completed"
+                ? "Therapie abgeschlossen"
+                : item.archiveReason === "former"
+                  ? "früher zugewiesen"
+                  : item.archived
+                    ? "archiviert"
+                    : "aktiv"}
           </div>
+          {item.otherTherapists && item.otherTherapists.length > 0 ? (
+            <div className="mt-1.5 text-[11px] leading-snug text-white/40">
+              Auch bei: {item.otherTherapists.join(", ")}
+            </div>
+          ) : null}
         </div>
       </div>
       <div className="mt-4 text-xs text-[#63eca9]/80 opacity-0 transition group-hover:opacity-100">
@@ -74,6 +87,10 @@ export function TherapistClientsBoard({ active, archived }: Props) {
         <h2 className="text-sm font-medium text-white/55">
           Archiviert ({archived.length})
         </h2>
+        <p className="text-xs text-white/40">
+          Therapie abgeschlossen oder jemals zugewiesen (auch bei späteren
+          Therapeuten) — weiterhin in der Akte erreichbar.
+        </p>
         {archived.length === 0 ? (
           <p className="text-sm text-white/40">Keine archivierten Klient:innen.</p>
         ) : (

@@ -12,9 +12,9 @@ import {
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 async function checkTherapistClientAccess(clientId: string) {
-  const { user, supabase } = await checkTherapistAccess();
+  const { user, supabase, roles } = await checkTherapistAccess();
   const resolved = await resolveClientProfileByClientId(supabase, clientId);
-  await assertTherapistOwnsClient(supabase, user.id, resolved.userId);
+  await assertTherapistOwnsClient(supabase, user.id, resolved.userId, roles);
   return { user, supabase, ...resolved };
 }
 

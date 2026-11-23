@@ -8,7 +8,8 @@ export async function checkSetterAccess() {
 
   const roles = await getUserPortalRoles(user.id);
   const isAdmin = userHasPortalRole(roles, "admin");
-  if (!isAdmin && !userHasSalesAccess(roles)) {
+  const isTeamlead = userHasPortalRole(roles, "teamlead");
+  if (!isAdmin && !isTeamlead && !userHasSalesAccess(roles)) {
     throw new Error("Nicht autorisiert");
   }
 

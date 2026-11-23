@@ -5,7 +5,11 @@ import {
   type VideoProgressRow,
   type VideoUnlockRow,
 } from "@/lib/videoUnlock";
-import { isValidClientIdFormat, normalizeClientIdForUrl } from "@/lib/clientId";
+import {
+  clientIdLookupVariants,
+  isValidClientIdFormat,
+  normalizeClientIdForUrl,
+} from "@/lib/clientId";
 import type { Database } from "@/lib/database.types";
 
 export type UserVideoTableRow = {
@@ -31,12 +35,14 @@ export async function resolveClientProfileByClientId(
     throw new Error("Ungültige Nutzer-ID");
   }
 
-  const { data: profile, error } = await supabase
+  const variants = clientIdLookupVariants(normalized);
+  const { data: profiles, error } = await supabase
     .from("profiles")
     .select("user_id, client_id, role, created_at, first_name, last_name")
-    .eq("client_id", normalized)
-    .maybeSingle();
+    .in("client_id", variants)
+    .limit(1);
 
+  const profile = profiles?.[0];
   if (error || !profile?.client_id) {
     throw new Error("Nutzer nicht gefunden");
   }
@@ -54,8 +60,15 @@ export async function resolveClientProfileByClientId(
 export async function assertTherapistOwnsClient(
   supabase: AdminClient,
   therapistUserId: string,
-  clientUserId: string
+  clientUserId: string,
+  /** When set, admin/teamlead may access any client */
+  roles?: import("@/lib/userRoles").PortalRole[]
 ) {
+  if (roles?.length) {
+    const { userHasClientStaffOverride } = await import("@/lib/userRoles");
+    if (userHasClientStaffOverride(roles)) return;
+  }
+
   const { data: assignment } = await supabase
     .from("clients")
     .select("therapist_user_id")

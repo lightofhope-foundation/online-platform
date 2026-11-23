@@ -57,10 +57,10 @@ export const adminNavItems: NavItem[] = [
     href: "/admin/my-clients",
   },
   {
-    name: "Notion Leadboard",
+    name: "Pipeline",
     icon: <UsersIcon size={18} />,
     href: "/setter/leadboard",
-    hidden: !SOFT_RELEASE.notionLeadboard,
+    hidden: !SOFT_RELEASE.notionLeadboard || !SOFT_RELEASE.setterPortal,
   },
   {
     name: "Offene Leads",
@@ -69,7 +69,11 @@ export const adminNavItems: NavItem[] = [
     hidden: !SOFT_RELEASE.notionOpenLeads,
   },
   { name: "Nutzerverwaltung", icon: <UsersIcon size={18} />, href: "/admin/users" },
-  { name: "Therapeuten", icon: <TherapyIcon size={18} />, href: "/admin/therapists" },
+  {
+    name: "Therapeuten",
+    icon: <TherapyIcon size={18} />,
+    href: "/admin/therapists/overview",
+  },
   {
     name: "Klientenakte",
     icon: <UsersIcon size={18} />,
@@ -109,7 +113,7 @@ export const setterNavItems: NavItem[] = [
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/setter/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/setter/leads" },
   {
-    name: "Notion Leadboard",
+    name: "Pipeline",
     icon: <UsersIcon size={18} />,
     href: "/setter/leadboard",
     hidden: !SOFT_RELEASE.notionLeadboard,
@@ -124,17 +128,24 @@ export const setterNavItems: NavItem[] = [
     name: "Neuer Lead",
     icon: <UsersIcon size={18} />,
     href: "/setter/leads/new",
+    hidden: !SOFT_RELEASE.manualLeadCreate,
   },
   { name: "Einstellungen", icon: <SettingsIcon size={18} />, href: "/setter/settings" },
 ];
 
-/** Erstgesprächler: keine Setter-Querverweise, nur zugewiesene Leads */
+/** Erstgesprächler Softlaunch: Leads (+ Sync) / Klienten — keine Pipeline */
 export const erstgespraechlerNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/setter/eg" },
   {
-    name: "Zugewiesene Leads",
+    name: "Leads",
     icon: <UsersIcon size={18} />,
     href: "/setter/eg",
+  },
+  {
+    name: "Pipeline",
+    icon: <UsersIcon size={18} />,
+    href: "/setter/leadboard",
+    hidden: !SOFT_RELEASE.notionLeadboard,
   },
   {
     name: "Klienten",
@@ -150,6 +161,11 @@ export const erstgespraechlerNavItems: NavItem[] = [
 
 export const teamleadNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/teamlead" },
+  {
+    name: "Mein Team",
+    icon: <TherapyIcon size={18} />,
+    href: "/teamlead/team",
+  },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/teamlead/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/teamlead/leads" },
   {
@@ -158,7 +174,7 @@ export const teamleadNavItems: NavItem[] = [
     href: "/teamlead/my-clients",
   },
   {
-    name: "Notion Leadboard",
+    name: "Pipeline",
     icon: <UsersIcon size={18} />,
     href: "/setter/leadboard",
     hidden: !SOFT_RELEASE.notionLeadboard,

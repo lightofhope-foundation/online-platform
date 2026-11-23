@@ -13,6 +13,20 @@ export async function adminSaveClientIntake(
     const { user, supabase } = await checkAdminAccess();
     const resolved = await resolveClientProfileByClientId(supabase, clientId);
 
+    const { data: beforeRow } = await supabase
+      .from("clients")
+      .select("intake_data")
+      .eq("user_id", resolved.userId)
+      .maybeSingle();
+    const before =
+      beforeRow?.intake_data &&
+      typeof beforeRow.intake_data === "object" &&
+      !Array.isArray(beforeRow.intake_data)
+        ? (beforeRow.intake_data as Record<string, unknown>)
+        : {};
+    const { intakeFieldDiffs } = await import("@/lib/akteHistory");
+    const diffs = intakeFieldDiffs(before, intake as Record<string, unknown>);
+
     const now = new Date().toISOString();
     const { error } = await supabase
       .from("clients")
@@ -29,8 +43,12 @@ export async function adminSaveClientIntake(
       action: "admin_intake_updated",
       entity: "clients",
       entity_id: resolved.userId,
-      before: null,
-      after: { fields: Object.keys(intake) },
+      before: { keys: Object.keys(before) },
+      after: {
+        fields: Object.keys(intake),
+        changed: diffs.map((d) => d.field),
+        diffs,
+      },
     });
 
     const slug = resolved.clientId.toLowerCase();

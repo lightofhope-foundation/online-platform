@@ -58,6 +58,8 @@ export type CustomIntakeCard = {
   column: 0 | 1 | 2;
   title: string;
   body?: string;
+  /** Tailwind accent class e.g. bg-[#5cb87a] */
+  accent?: string;
 };
 
 export type LeadIntakeView = {
@@ -71,6 +73,8 @@ export type LeadIntakeView = {
   session_start?: string;
   agreement_signed?: boolean;
   platform_added?: boolean;
+  /** Pause (Krankheit/Schwangerschaft) — in Listen als (Name) */
+  on_hold?: boolean;
   problems?: string;
   side_note?: string;
   goals?: string;
@@ -87,6 +91,40 @@ export type LeadIntakeView = {
 export function parseIntake(raw: Json | null | undefined): LeadIntakeView {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return raw as LeadIntakeView;
+}
+
+/** Platzhalter-Mails aus Seed/Milanote-Sync — nie als echte Kontakt-Mail zeigen. */
+export function isSyntheticClientEmail(email: string | null | undefined): boolean {
+  const e = (email ?? "").trim().toLowerCase();
+  if (!e) return false;
+  return (
+    e.endsWith("@client.lightofhope.local") ||
+    e.endsWith("@contacts.loh.internal") ||
+    e.endsWith("@demo.lightofhope.local")
+  );
+}
+
+/**
+ * Akte-Anzeige: kein .local-Fallback; Therapeut-Name aus Zuweisung wenn Intake leer.
+ */
+export function hydrateIntakeForDisplay(
+  intake: LeadIntakeView,
+  opts?: {
+    authEmail?: string | null;
+    therapistLabel?: string | null;
+  }
+): LeadIntakeView {
+  const next = { ...intake };
+  if (isSyntheticClientEmail(next.email)) {
+    next.email = undefined;
+  }
+  if (!next.email?.trim() && opts?.authEmail && !isSyntheticClientEmail(opts.authEmail)) {
+    next.email = opts.authEmail.trim();
+  }
+  if (!next.therapist_name?.trim() && opts?.therapistLabel?.trim()) {
+    next.therapist_name = opts.therapistLabel.trim();
+  }
+  return next;
 }
 
 /** Row shape until database.types regenerates */

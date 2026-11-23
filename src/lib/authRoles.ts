@@ -1,6 +1,7 @@
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import type { UserRole } from "@/lib/profileRole";
+import { SOFT_RELEASE } from "@/lib/softRelease";
 import { getUserPortalRoles, userHasPortalRole } from "@/lib/userRoles";
 
 export type { UserRole } from "@/lib/profileRole";
@@ -29,10 +30,12 @@ export async function resolvePostLoginPath(
   if (userHasPortalRole(roles, "admin")) return "/admin";
   if (userHasPortalRole(roles, "teamlead")) return "/teamlead";
   if (userHasPortalRole(roles, "therapist")) return "/therapist";
+  // Softlaunch: Setter-Portal aus — EG landet auf /setter/eg
+  if (userHasPortalRole(roles, "erstgespraechler")) return "/setter/eg";
   if (
-    userHasPortalRole(roles, "setter") ||
-    userHasPortalRole(roles, "erstgespraechler") ||
-    userHasPortalRole(roles, "setter_closer")
+    SOFT_RELEASE.setterPortal &&
+    (userHasPortalRole(roles, "setter") ||
+      userHasPortalRole(roles, "setter_closer"))
   ) {
     return "/setter";
   }
@@ -44,7 +47,11 @@ export async function checkTherapistAccess() {
   if (!user) throw new Error("Nicht autorisiert");
 
   const roles = await getUserPortalRoles(user.id);
-  if (!userHasPortalRole(roles, "therapist") && !userHasPortalRole(roles, "admin")) {
+  const allowed =
+    userHasPortalRole(roles, "therapist") ||
+    userHasPortalRole(roles, "admin") ||
+    userHasPortalRole(roles, "teamlead");
+  if (!allowed) {
     throw new Error("Nicht autorisiert");
   }
 

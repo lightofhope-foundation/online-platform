@@ -10,6 +10,38 @@ import { adminSaveClientIntake } from "@/app/admin/users/[slug]/info/actions";
 import type { ClientIntakeData } from "@/app/setter/actions";
 import type { IntakeStaffNameOptions } from "@/lib/intakeStaffOptions";
 
+const ACCENT_CHOICES: { id: string; label: string; className: string }[] = [
+  { id: "green", label: "Grün", className: "bg-[#5cb87a]" },
+  { id: "blue", label: "Blau", className: "bg-[#5b8fd9]" },
+  { id: "teal", label: "Türkis", className: "bg-[#4aabb8]" },
+  { id: "orange", label: "Orange", className: "bg-[#e8a04a]" },
+  { id: "yellow", label: "Gelb", className: "bg-[#d4b84a]" },
+  { id: "brown", label: "Braun", className: "bg-[#a67c52]" },
+  { id: "white", label: "Hell", className: "bg-white/40" },
+];
+
+function FieldRow({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string | null;
+}) {
+  const v = value?.trim();
+  return (
+    <div className="grid grid-cols-[6.25rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
+      <span className="shrink-0 text-white/45">{label}</span>
+      <span
+        className={`min-w-0 break-words [overflow-wrap:anywhere] ${
+          v ? "text-white/85" : "text-white/35"
+        }`}
+      >
+        {v || "—"}
+      </span>
+    </div>
+  );
+}
+
 type CardKey =
   | "daten"
   | "therapeut"
@@ -89,8 +121,8 @@ function BulletList({ text }: { text?: string }) {
     .filter(Boolean);
   return (
     <ul className="list-disc space-y-1 pl-4">
-      {lines.map((line) => (
-        <li key={line}>{line}</li>
+      {lines.map((line, i) => (
+        <li key={`${i}:${line.slice(0, 48)}`}>{line}</li>
       ))}
     </ul>
   );
@@ -107,6 +139,8 @@ type Props = {
   intake: LeadIntakeView;
   eyebrow?: string;
   statusHint?: string | null;
+  /** lead | client | lost — badge above the name */
+  pipelineStatus?: "lead" | "client" | "lost" | null;
   showTitle?: boolean;
   /** Therapist (and Setter) can edit intake cards */
   editable?: boolean;
@@ -131,6 +165,7 @@ export function LeadDetailCards({
   intake: initial,
   eyebrow = "Lead",
   statusHint,
+  pipelineStatus = null,
   showTitle = true,
   editable = false,
   saveVia = "therapist",
@@ -141,6 +176,9 @@ export function LeadDetailCards({
   const [draft, setDraft] = useState<LeadIntakeView>(initial);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [addFieldOpen, setAddFieldOpen] = useState<0 | 1 | 2 | null>(null);
+  const [newFieldTitle, setNewFieldTitle] = useState("");
+  const [newFieldAccent, setNewFieldAccent] = useState(ACCENT_CHOICES[0].className);
 
   const persist = (next: LeadIntakeView, closeEdit = true) => {
     if (!clientId || !editable) return;
@@ -177,20 +215,27 @@ export function LeadDetailCards({
     persist(draft);
   };
 
-  const addCustomCard = (column: 0 | 1 | 2) => {
+  const openAddField = (column: 0 | 1 | 2) => {
     if (!editable) return;
-    const title = window.prompt("Titel für das neue Feld (z. B. Vergangenheit)");
-    if (!title?.trim()) return;
+    setNewFieldTitle("");
+    setNewFieldAccent(ACCENT_CHOICES[0].className);
+    setAddFieldOpen(column);
+  };
+
+  const confirmAddField = () => {
+    if (addFieldOpen === null || !newFieldTitle.trim()) return;
     const card: CustomIntakeCard = {
       id: `c_${Date.now().toString(36)}`,
-      column,
-      title: title.trim(),
+      column: addFieldOpen,
+      title: newFieldTitle.trim(),
       body: "",
+      accent: newFieldAccent,
     };
     const next: LeadIntakeView = {
       ...data,
       custom_cards: [...(data.custom_cards ?? []), card],
     };
+    setAddFieldOpen(null);
     setDraft(next);
     persist(next, false);
     setEditing(`custom:${card.id}`);
@@ -224,7 +269,7 @@ export function LeadDetailCards({
         <CardShell
           key={card.id}
           title={card.title}
-          accent="bg-white/30"
+          accent={card.accent || "bg-white/30"}
           headerRight={
             editable ? (
               <div className="flex items-center gap-1">
@@ -268,7 +313,7 @@ export function LeadDetailCards({
     editable ? (
       <button
         type="button"
-        onClick={() => addCustomCard(column)}
+        onClick={() => openAddField(column)}
         className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/20 py-2 text-xs text-white/45 transition hover:border-[#63eca9]/40 hover:text-[#63eca9]"
         title="Feld hinzufügen"
       >
@@ -316,18 +361,6 @@ export function LeadDetailCards({
     );
   };
 
-  const datenLines = [
-    data.setter_name || data.closer_name
-      ? `Setter/EG: ${[data.setter_name, data.closer_name].filter(Boolean).join(" / ")}`
-      : null,
-    data.email ? `E-Mail: ${data.email}` : null,
-    data.phone ? `Tel: ${data.phone}` : null,
-    data.address ? `Adresse: ${data.address}` : null,
-    data.therapist_name ? `Therapeut: ${data.therapist_name}` : "Therapeut:",
-    data.price_per_session ? `€/Sitzung: ${data.price_per_session}` : "€/Sitzung:",
-    data.session_start ? `Start: ${data.session_start}` : "Start:",
-  ].filter(Boolean) as string[];
-
   const setterOpts = nameOptions(staffOptions?.setters ?? [], draft.setter_name);
   const closerOpts = nameOptions(staffOptions?.closers ?? [], draft.closer_name);
   const therapistOpts = nameOptions(
@@ -335,11 +368,90 @@ export function LeadDetailCards({
     draft.therapist_name
   );
 
+  const statusBadge =
+    pipelineStatus === "client"
+      ? { label: "Klient", className: "border-[#63eca9]/40 bg-[#63eca9]/15 text-[#63eca9]" }
+      : pipelineStatus === "lost"
+        ? { label: "Verloren", className: "border-red-400/35 bg-red-400/10 text-red-200" }
+        : pipelineStatus === "lead"
+          ? { label: "Lead", className: "border-sky-400/35 bg-sky-400/10 text-sky-200" }
+          : null;
+
   return (
     <div className="space-y-4">
+      {addFieldOpen !== null ? (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal
+            aria-labelledby="add-field-title"
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14161c] p-5 shadow-2xl"
+          >
+            <h2 id="add-field-title" className="text-lg font-semibold text-white">
+              Feld hinzufügen
+            </h2>
+            <p className="mt-1 text-sm text-white/50">
+              Titel und Farbe für die neue Karte in der Akte.
+            </p>
+            <label className="mt-4 block text-xs text-white/45">
+              Titel
+              <input
+                className={`${fieldClass()} mt-1`}
+                value={newFieldTitle}
+                onChange={(e) => setNewFieldTitle(e.target.value)}
+                placeholder="z. B. Vergangenheit"
+                autoFocus
+              />
+            </label>
+            <p className="mt-4 text-xs text-white/45">Farbe</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {ACCENT_CHOICES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={c.label}
+                  onClick={() => setNewFieldAccent(c.className)}
+                  className={`h-8 w-8 rounded-full border-2 ${c.className} ${
+                    newFieldAccent === c.className
+                      ? "border-white"
+                      : "border-transparent opacity-70"
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAddFieldOpen(null)}
+                className="rounded-full border border-white/15 px-4 py-2 text-sm text-white/70"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                disabled={!newFieldTitle.trim() || pending}
+                onClick={confirmAddField}
+                className="rounded-full bg-[#63eca9] px-4 py-2 text-sm font-medium text-black disabled:opacity-50"
+              >
+                Hinzufügen
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {showTitle ? (
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-white/45">{eyebrow}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs uppercase tracking-[0.18em] text-white/45">{eyebrow}</p>
+            {statusBadge ? (
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide ${statusBadge.className}`}
+              >
+                {statusBadge.label}
+              </span>
+            ) : null}
+          </div>
           <h1 className="mt-1 typo-person-name text-white">{name}</h1>
           <p className="mt-1 text-sm text-white/45">
             {clientId ? `ID ${clientId}` : "ohne Client-ID"}
@@ -352,8 +464,9 @@ export function LeadDetailCards({
         </div>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-3 xl:grid-cols-4">
-        <div className="space-y-4">
+      {/* ~30% Daten · 35% Probleme · 35% Ziele — gleiche Lesespalten mittig/rechts */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,30fr)_minmax(0,35fr)_minmax(0,35fr)]">
+        <div className="min-w-0 space-y-4">
           <ColumnPlus column={0} />
           <CardShell
             title="Daten"
@@ -366,15 +479,15 @@ export function LeadDetailCards({
                 <DarkSelect
                   aria-label="Setter"
                   placeholder="Setter"
-                  emptyLabel="— kein Setter —"
+                  emptyLabel="—"
                   value={draft.setter_name ?? ""}
                   options={setterOpts}
                   onChange={(v) => setDraft({ ...draft, setter_name: v || undefined })}
                 />
                 <DarkSelect
-                  aria-label="Closer / EG"
-                  placeholder="Closer / EG"
-                  emptyLabel="— kein Closer / EG —"
+                  aria-label="EG"
+                  placeholder="EG"
+                  emptyLabel="—"
                   value={draft.closer_name ?? ""}
                   options={closerOpts}
                   onChange={(v) => setDraft({ ...draft, closer_name: v || undefined })}
@@ -400,7 +513,7 @@ export function LeadDetailCards({
                 <DarkSelect
                   aria-label="Therapeut"
                   placeholder="Therapeut"
-                  emptyLabel="— kein Therapeut —"
+                  emptyLabel="—"
                   value={draft.therapist_name ?? ""}
                   options={therapistOpts}
                   onChange={(v) =>
@@ -444,11 +557,16 @@ export function LeadDetailCards({
               </div>
             ) : (
               <>
-                <ul className="list-disc space-y-1 pl-4">
-                  {datenLines.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
+                <div className="space-y-2">
+                  <FieldRow label="Setter" value={data.setter_name} />
+                  <FieldRow label="EG" value={data.closer_name} />
+                  <FieldRow label="E-Mail" value={data.email} />
+                  <FieldRow label="Telefon" value={data.phone} />
+                  <FieldRow label="Adresse" value={data.address} />
+                  <FieldRow label="Therapeut" value={data.therapist_name} />
+                  <FieldRow label="€/Sitzung" value={data.price_per_session} />
+                  <FieldRow label="Start" value={data.session_start} />
+                </div>
                 <div className="mt-3 space-y-1.5 border-t border-white/10 pt-3 text-xs text-white/60">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={!!data.agreement_signed} readOnly />
@@ -486,7 +604,7 @@ export function LeadDetailCards({
           {renderCustomCards(0)}
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <ColumnPlus column={1} />
           <CardShell
             title="Probleme"
@@ -537,7 +655,7 @@ export function LeadDetailCards({
           {renderCustomCards(1)}
         </div>
 
-        <div className="space-y-4 lg:col-span-1 xl:col-span-2">
+        <div className="min-w-0 space-y-4">
           <ColumnPlus column={2} />
           <CardShell
             title="Lösungen / Ziele"
@@ -605,8 +723,8 @@ export function LeadDetailCards({
               </div>
             ) : data.value_tags?.length ? (
               <ul className="list-disc space-y-1 pl-4">
-                {data.value_tags.map((t) => (
-                  <li key={t}>{t}</li>
+                {data.value_tags.map((t, i) => (
+                  <li key={`${i}:${t}`}>{t}</li>
                 ))}
               </ul>
             ) : (

@@ -1,8 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { parseIntake, type LeadIntakeView } from "@/lib/leadVault";
+import { clientIdLookupVariants, encodeClientIdForUrl } from "@/lib/clientId";
+import { loadOtherTherapistsEverAssigned } from "@/lib/clientTherapistHistory";
+import {
+  hydrateIntakeForDisplay,
+  isSyntheticClientEmail,
+  parseIntake,
+  type LeadIntakeView,
+} from "@/lib/leadVault";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
-import { isOnTherapiePlaetzeForTherapist } from "@/lib/therapiePlaetzeAllowlist";
+import {
+  formatClientNameWithHold,
+  isOnTherapiePlaetzeForTherapist,
+} from "@/lib/therapiePlaetzeAllowlist";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -12,6 +22,11 @@ export type TherapistClientBoardItem = {
   name: string;
   accessRevoked: boolean;
   archived: boolean;
+  onHold: boolean;
+  /** Why in archive: completed therapy vs. no longer current assignee */
+  archiveReason?: "completed" | "former";
+  /** Other therapists who were ever assigned to this client */
+  otherTherapists?: string[];
   accent: string;
   href: string;
 };
@@ -30,36 +45,43 @@ export type TherapistClientDetail = {
   isAssignedTherapist: boolean;
 };
 
-/** Load assigned clients for therapist Milanote board (active + archived).
- *  Only names listed on Therapie-Plätze snapshot for this therapist. */
+/**
+ * Active = currently assigned + on Therapie-Plätze + not archived.
+ * Archived = Therapie abgeschlossen OR ever assigned but no longer current /
+ *            not on current plaetze.
+ */
 export async function loadTherapistClientBoard(
   supabase: AdminClient,
   therapistUserId: string
 ): Promise<{ active: TherapistClientBoardItem[]; archived: TherapistClientBoardItem[] }> {
-  const { data: assignments, error } = await supabase
+  // Softlaunch: only current Therapie-Plätze assignments (no historic clutter)
+  const { data: currentRows, error } = await supabase
     .from("clients")
-    .select("user_id, access_revoked, archived_at")
+    .select("user_id, access_revoked, archived_at, therapist_user_id, intake_data")
     .eq("therapist_user_id", therapistUserId)
     .eq("pipeline_status", "client")
     .is("deleted_at", null);
 
   if (error) throw new Error(error.message);
 
-  const rows = assignments ?? [];
-  if (rows.length === 0) return { active: [], archived: [] };
+  const allUserIds = (currentRows ?? []).map((r) => r.user_id);
+  if (allUserIds.length === 0) return { active: [], archived: [] };
 
-  const userIds = rows.map((r) => r.user_id);
-  const [{ data: profiles }, { data: therapistProfile }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("user_id, client_id, first_name, last_name, display_alias")
-      .in("user_id", userIds),
-    supabase
-      .from("profiles")
-      .select("first_name, display_alias")
-      .eq("user_id", therapistUserId)
-      .maybeSingle(),
-  ]);
+  const clientById = new Map((currentRows ?? []).map((r) => [r.user_id, r]));
+
+  const [{ data: profiles }, { data: therapistProfile }, otherByClient] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("user_id, client_id, first_name, last_name, display_alias")
+        .in("user_id", allUserIds),
+      supabase
+        .from("profiles")
+        .select("first_name, display_alias")
+        .eq("user_id", therapistUserId)
+        .maybeSingle(),
+      loadOtherTherapistsEverAssigned(supabase, allUserIds, therapistUserId),
+    ]);
 
   const therapistName =
     therapistProfile?.display_alias?.trim() ||
@@ -71,38 +93,54 @@ export async function loadTherapistClientBoard(
   const active: TherapistClientBoardItem[] = [];
   const archived: TherapistClientBoardItem[] = [];
 
-  for (const row of rows) {
-    const profile = profileById.get(row.user_id);
-    if (!profile?.client_id) continue;
+  for (const userId of allUserIds) {
+    const row = clientById.get(userId);
+    const profile = profileById.get(userId);
+    if (!row || !profile?.client_id) continue;
 
-    if (
-      !isOnTherapiePlaetzeForTherapist(
-        therapistName,
-        profile.first_name,
-        profile.last_name,
-        profile.display_alias
-      )
-    ) {
-      continue;
-    }
+    const onPlaetze = isOnTherapiePlaetzeForTherapist(
+      therapistName,
+      profile.first_name,
+      profile.last_name,
+      profile.display_alias
+    );
+    // Softlaunch: ignore anyone not on current Therapie-Plätze
+    if (!onPlaetze) continue;
 
-    const name = resolvePersonLabel(
+    const completed = Boolean(row.archived_at);
+    const intake = parseIntake(row.intake_data as Parameters<typeof parseIntake>[0]);
+    const onHold = Boolean(intake.on_hold);
+    const inArchive = completed;
+
+    const baseName = resolvePersonLabel(
       profile.first_name,
       profile.last_name,
       null,
       profile.display_alias
     );
+    const name = formatClientNameWithHold(baseName, onHold);
+    const otherTherapists = otherByClient.get(userId) ?? [];
+
     const item: TherapistClientBoardItem = {
-      userId: row.user_id,
+      userId,
       clientId: profile.client_id,
       name,
       accessRevoked: row.access_revoked,
-      archived: Boolean(row.archived_at),
-      accent: row.archived_at ? "yellow" : row.access_revoked ? "orange" : "green",
-      href: `/therapist/clients/${profile.client_id.toLowerCase()}`,
+      archived: inArchive,
+      onHold,
+      archiveReason: completed ? "completed" : undefined,
+      otherTherapists: otherTherapists.length > 0 ? otherTherapists : undefined,
+      accent: completed
+        ? "bg-[#d4b84a]"
+        : onHold
+          ? "bg-[#9aa4b2]"
+          : row.access_revoked
+            ? "bg-[#e8a04a]"
+            : "bg-[#63eca9]",
+      href: `/therapist/clients/${encodeClientIdForUrl(profile.client_id)}`,
     };
 
-    if (row.archived_at) archived.push(item);
+    if (inArchive) archived.push(item);
     else active.push(item);
   }
 
@@ -117,11 +155,12 @@ export async function loadTherapistClientDetail(
   therapistUserId: string,
   clientIdNormalized: string
 ): Promise<TherapistClientDetail | null> {
-  const { data: profile } = await supabase
+  const { data: profiles } = await supabase
     .from("profiles")
     .select("user_id, role, created_at, first_name, last_name, client_id, display_alias")
-    .eq("client_id", clientIdNormalized)
-    .maybeSingle();
+    .in("client_id", clientIdLookupVariants(clientIdNormalized))
+    .limit(1);
+  const profile = profiles?.[0];
 
   if (!profile?.client_id || profile.role !== "client") return null;
 
@@ -132,12 +171,32 @@ export async function loadTherapistClientDetail(
     .is("deleted_at", null)
     .maybeSingle();
 
-  // Soft-release: plattformweite Akten-Einsicht für Therapeuten (nicht nur eigene)
   if (!client) return null;
 
-  const intake = parseIntake(client.intake_data);
+  let therapistLabel: string | null = null;
+  if (client.therapist_user_id) {
+    const { data: th } = await supabase
+      .from("profiles")
+      .select("first_name, last_name, display_alias")
+      .eq("user_id", client.therapist_user_id)
+      .maybeSingle();
+    if (th) {
+      therapistLabel = resolvePersonLabel(
+        th.first_name,
+        th.last_name,
+        null,
+        th.display_alias
+      );
+    }
+  }
+
+  const intake = hydrateIntakeForDisplay(parseIntake(client.intake_data), {
+    therapistLabel,
+  });
   const emailFromIntake =
-    typeof intake.email === "string" && intake.email.trim()
+    typeof intake.email === "string" &&
+    intake.email.trim() &&
+    !isSyntheticClientEmail(intake.email)
       ? intake.email.trim()
       : null;
 

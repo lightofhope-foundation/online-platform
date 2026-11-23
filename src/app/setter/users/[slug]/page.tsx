@@ -1,16 +1,27 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
+import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedSwitch";
 import { LeadLifecycleActions } from "@/components/setter/LeadLifecycleActions";
 import { LeadEgAssignment } from "@/components/setter/LeadEgAssignment";
 import { SetterClientTherapistAssignment } from "@/components/setter/SetterClientTherapistAssignment";
+import { AkteHistoryPanel } from "@/components/staff/AkteHistoryPanel";
+import { loadAkteHistory } from "@/lib/akteHistory";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
+import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import {
   fetchClientTherapistMap,
   fetchTherapistOptions,
 } from "@/lib/adminTherapistData";
-import { isValidClientIdFormat, normalizeClientIdForUrl } from "@/lib/clientId";
-import { parseIntake } from "@/lib/leadVault";
+import {
+  clientIdLookupVariants,
+  isValidClientIdFormat,
+  normalizeClientIdForUrl,
+} from "@/lib/clientId";
+import { fetchIntakeStaffNameOptions } from "@/lib/intakeStaffOptions";
+import { hydrateIntakeForDisplay, parseIntake } from "@/lib/leadVault";
+import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
+import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
 import {
   canAssignTherapist,
@@ -36,36 +47,57 @@ export default async function SetterClientDetailPage({
 
   const { supabase, roles } = await checkSetterAccess();
 
-  const { data: profile } = await supabase
+  const { data: profiles } = await supabase
     .from("profiles")
     .select("user_id, role, first_name, last_name, client_id, display_alias")
-    .eq("client_id", clientId)
-    .maybeSingle();
+    .in("client_id", clientIdLookupVariants(clientId))
+    .limit(1);
+  const profile = profiles?.[0];
 
   if (!profile?.client_id || profile.role !== "client") notFound();
 
   const { data: authUser } = await supabase.auth.admin.getUserById(profile.user_id);
-  const therapists = await fetchTherapistOptions(supabase);
-  const therapistMap = await fetchClientTherapistMap(supabase);
+  const [therapists, therapistMap, staffOptions] = await Promise.all([
+    fetchTherapistOptions(supabase),
+    fetchClientTherapistMap(supabase),
+    fetchIntakeStaffNameOptions(supabase),
+  ]);
   const assigned = therapistMap.get(profile.user_id);
 
   const { data: clientRow } = await supabase
     .from("clients")
     .select(
-      "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id"
+      "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
     )
     .eq("user_id", profile.user_id)
     .maybeSingle();
 
-  const intake = parseIntake(clientRow?.intake_data);
-  if (!intake.email && authUser.user?.email) {
-    intake.email = authUser.user.email;
+  let resolvedTherapistLabel = assigned?.label ?? null;
+  if (!resolvedTherapistLabel && clientRow?.therapist_user_id) {
+    const { data: th } = await supabase
+      .from("profiles")
+      .select("first_name, last_name, display_alias")
+      .eq("user_id", clientRow.therapist_user_id)
+      .maybeSingle();
+    if (th) {
+      resolvedTherapistLabel = resolvePersonLabel(
+        th.first_name,
+        th.last_name,
+        null,
+        th.display_alias
+      );
+    }
   }
+
+  const intake = hydrateIntakeForDisplay(parseIntake(clientRow?.intake_data), {
+    authEmail: authUser.user?.email ?? null,
+    therapistLabel: resolvedTherapistLabel,
+  });
 
   const label = resolvePersonLabel(
     profile.first_name,
     profile.last_name,
-    authUser.user?.email,
+    intake.email ?? null,
     profile.display_alias
   );
 
@@ -85,10 +117,10 @@ export default async function SetterClientDetailPage({
     userHasPortalRole(roles, "admin") ||
     userHasPortalRole(roles, "teamlead");
 
-  const showConvert = isSetter && pipelineStatus === "lead";
+  // Softlaunch: Convert-Button weg — nur „Verloren“; Therapeut-Zuweisung = Klient
+  const showConvert = pipelineStatus === "lead";
   const showTherapistAssign =
     isEg && canAssignTherapist(pipelineStatus);
-  // Setter can also assign therapist once client
   const showTherapistAssignSetter =
     isSetter && canAssignTherapist(pipelineStatus);
   const showTherapistSection = showTherapistAssign || showTherapistAssignSetter;
@@ -173,7 +205,9 @@ export default async function SetterClientDetailPage({
         </span>
         {alreadyAssigned ? (
           <span className="rounded-full border border-amber-400/30 px-2.5 py-1 text-amber-100/80">
-            Therapeut zugewiesen
+            {resolvedTherapistLabel
+              ? `Therapeut: ${resolvedTherapistLabel}`
+              : "Therapeut zugewiesen"}
           </span>
         ) : null}
         {currentEgLabel ? (
@@ -184,15 +218,36 @@ export default async function SetterClientDetailPage({
       </div>
 
       <LeadDetailCards
-        name={label}
+        name={formatClientNameWithHold(label, Boolean(intake.on_hold))}
         clientId={profile.client_id}
         accessRevoked={clientRow?.access_revoked ?? false}
         intake={intake}
-        eyebrow={pipelineStatus === "client" ? "Klient" : "Lead"}
-        statusHint={PIPELINE_STATUS_LABEL[pipelineStatus]}
+        eyebrow="Akte"
+        pipelineStatus={pipelineStatus}
+        statusHint={
+          clientRow?.archived_at
+            ? "archiviert"
+            : intake.on_hold
+              ? "on hold"
+              : null
+        }
         editable
         saveVia="setter"
+        staffOptions={staffOptions}
       />
+
+      {pipelineStatus === "client" ? (
+        <>
+          <ClientOnHoldSwitch
+            clientId={profile.client_id}
+            initialOnHold={Boolean(intake.on_hold)}
+          />
+          <TherapyCompletedSwitch
+            clientId={profile.client_id}
+            initialCompleted={Boolean(clientRow?.archived_at)}
+          />
+        </>
+      ) : null}
 
       {showConvert ? (
         <LeadLifecycleActions clientUserId={profile.user_id} />
@@ -213,8 +268,8 @@ export default async function SetterClientDetailPage({
           <section className="rounded-[20px] border border-white/12 bg-white/[0.03] p-5">
             <h2 className="mb-1 text-lg font-medium text-white">Therapeut zuweisen</h2>
             <p className="mb-4 text-sm text-white/50">
-              Nur für Klienten (nicht für Leads). Danach unter „Meine Klienten“ des
-              Therapeuten.
+              Zuweisung macht den Lead zum Klienten — erscheint dann unter „Meine
+              Klienten“ des Therapeuten.
             </p>
             <SetterClientTherapistAssignment
               clientUserId={profile.user_id}
@@ -225,11 +280,14 @@ export default async function SetterClientDetailPage({
             />
           </section>
         </>
-      ) : pipelineStatus === "lead" ? (
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/55">
-          Therapeut-Zuweisung erst nach Lead→Klient (durch Setter).
-        </p>
       ) : null}
+
+      <section className="space-y-3 pt-4">
+        <h2 className="text-lg font-medium text-white">Historie</h2>
+        <AkteHistoryPanel
+          entries={await loadAkteHistory(getSupabaseAdminClient(), profile.user_id)}
+        />
+      </section>
     </div>
   );
 }

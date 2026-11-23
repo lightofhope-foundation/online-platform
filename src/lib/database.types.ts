@@ -140,6 +140,51 @@ export type Database = {
           },
         ]
       }
+      client_therapist_history: {
+        Row: {
+          id: string
+          client_user_id: string
+          therapist_user_id: string
+          assigned_at: string
+          unassigned_at: string | null
+        }
+        Insert: {
+          id?: string
+          client_user_id: string
+          therapist_user_id: string
+          assigned_at?: string
+          unassigned_at?: string | null
+        }
+        Update: {
+          id?: string
+          client_user_id?: string
+          therapist_user_id?: string
+          assigned_at?: string
+          unassigned_at?: string | null
+        }
+        Relationships: []
+      }
+      teamlead_therapist_links: {
+        Row: {
+          teamlead_user_id: string
+          therapist_user_id: string
+          status: string
+          created_at: string
+        }
+        Insert: {
+          teamlead_user_id: string
+          therapist_user_id: string
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          teamlead_user_id?: string
+          therapist_user_id?: string
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       clients: {
         Row: {
           access_revoked: boolean
@@ -554,6 +599,126 @@ export type Database = {
             referencedColumns: ["user_id"]
           },
         ]
+      }
+      notion_pipeline_contacts: {
+        Row: {
+          archived: boolean
+          client_provision_error: string | null
+          credits: number | null
+          eg_names: string | null
+          email: string | null
+          infotext: string | null
+          loh_user_id: string | null
+          name: string
+          notion_created_at: string | null
+          notion_last_edited: string | null
+          notion_page_id: string
+          notion_url: string | null
+          phone: string | null
+          raw_properties: Json
+          rp: boolean | null
+          rp_select: string | null
+          setter_names: string | null
+          status: string | null
+          status_eg: string | null
+          status_set: string | null
+          synced_at: string
+          terminated_at: string | null
+          therapeut_notion: string | null
+          therapieart: string | null
+        }
+        Insert: {
+          archived?: boolean
+          client_provision_error?: string | null
+          credits?: number | null
+          eg_names?: string | null
+          email?: string | null
+          infotext?: string | null
+          loh_user_id?: string | null
+          name?: string
+          notion_created_at?: string | null
+          notion_last_edited?: string | null
+          notion_page_id: string
+          notion_url?: string | null
+          phone?: string | null
+          raw_properties?: Json
+          rp?: boolean | null
+          rp_select?: string | null
+          setter_names?: string | null
+          status?: string | null
+          status_eg?: string | null
+          status_set?: string | null
+          synced_at?: string
+          terminated_at?: string | null
+          therapeut_notion?: string | null
+          therapieart?: string | null
+        }
+        Update: {
+          archived?: boolean
+          client_provision_error?: string | null
+          credits?: number | null
+          eg_names?: string | null
+          email?: string | null
+          infotext?: string | null
+          loh_user_id?: string | null
+          name?: string
+          notion_created_at?: string | null
+          notion_last_edited?: string | null
+          notion_page_id?: string
+          notion_url?: string | null
+          phone?: string | null
+          raw_properties?: Json
+          rp?: boolean | null
+          rp_select?: string | null
+          setter_names?: string | null
+          status?: string | null
+          status_eg?: string | null
+          status_set?: string | null
+          synced_at?: string
+          terminated_at?: string | null
+          therapeut_notion?: string | null
+          therapieart?: string | null
+        }
+        Relationships: []
+      }
+      notion_sync_runs: {
+        Row: {
+          clients_provisioned: number
+          error: string | null
+          finished_at: string | null
+          id: number
+          meta: Json
+          ok: boolean
+          rows_scanned: number
+          rows_upserted: number
+          source: string
+          started_at: string
+        }
+        Insert: {
+          clients_provisioned?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: number
+          meta?: Json
+          ok?: boolean
+          rows_scanned?: number
+          rows_upserted?: number
+          source?: string
+          started_at?: string
+        }
+        Update: {
+          clients_provisioned?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: number
+          meta?: Json
+          ok?: boolean
+          rows_scanned?: number
+          rows_upserted?: number
+          source?: string
+          started_at?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {

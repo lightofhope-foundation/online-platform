@@ -11,6 +11,7 @@
  * Usage:
  *   npx tsx scripts/sync-milanote-lead-vault.ts
  *   npx tsx scripts/sync-milanote-lead-vault.ts --dirs "September - rest,Oktober,november"
+ *   npx tsx scripts/sync-milanote-lead-vault.ts --dirs=ALL
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -129,17 +130,50 @@ function slugify(name: string): string {
 function collectMarkdowns(dirs: string[]): string[] {
   const vaultRoot = resolve(process.cwd(), "../loh-team/lead-vault");
   const out: string[] = [];
+  const seen = new Set<string>();
+
+  const addFile = (p: string) => {
+    if (seen.has(p)) return;
+    if (!existsSync(p) || !statSync(p).isFile() || !p.endsWith(".md")) return;
+    if (/Mathias Arnold/i.test(p)) return;
+    seen.add(p);
+    out.push(p);
+  };
+
   for (const d of dirs) {
+    if (d === "__root__" || d === "." || d === "ALL") {
+      for (const name of readdirSync(vaultRoot)) {
+        const p = join(vaultRoot, name);
+        if (statSync(p).isFile() && name.endsWith(".md")) addFile(p);
+      }
+      if (d === "ALL") {
+        for (const name of readdirSync(vaultRoot)) {
+          const sub = join(vaultRoot, name);
+          if (!statSync(sub).isDirectory()) continue;
+          for (const f of readdirSync(sub)) {
+            addFile(join(sub, f));
+          }
+        }
+      }
+      continue;
+    }
     const base = resolve(vaultRoot, d);
     if (!existsSync(base)) {
+      // Maybe a single root file name was passed
+      const asFile = join(vaultRoot, d);
+      if (existsSync(asFile) && asFile.endsWith(".md")) {
+        addFile(asFile);
+        continue;
+      }
       console.warn("Missing dir:", base);
       continue;
     }
+    if (statSync(base).isFile()) {
+      addFile(base);
+      continue;
+    }
     for (const name of readdirSync(base)) {
-      const p = join(base, name);
-      if (!statSync(p).isFile() || !name.endsWith(".md")) continue;
-      if (/Mathias Arnold/i.test(name)) continue;
-      out.push(p);
+      addFile(join(base, name));
     }
   }
   return out.sort();
@@ -169,9 +203,11 @@ async function main() {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean)
-    : ["September - rest", "Oktober", "november"];
+    : ["ALL"];
 
-  const files = collectMarkdowns(dirs);
+  const files = collectMarkdowns(
+    dirs.length === 1 && dirs[0] === "ALL" ? ["ALL"] : dirs
+  );
   console.log("Dirs:", dirs.join(", "));
   console.log("Files:", files.length);
 
@@ -376,6 +412,32 @@ async function main() {
         });
         if (error) throw error;
         updated++;
+      }
+
+      // Real Milanote email → Auth (überschreibt *.@client.lightofhope.local)
+      const realEmail = String(person.intake.email ?? "")
+        .replace(/^[-*\s]+/, "")
+        .replace(/\*+/g, "")
+        .trim()
+        .toLowerCase();
+      if (
+        realEmail.includes("@") &&
+        !realEmail.endsWith("@client.lightofhope.local") &&
+        !realEmail.endsWith("@contacts.loh.internal")
+      ) {
+        const { data: authUser } = await supabase.auth.admin.getUserById(
+          profile.user_id
+        );
+        const current = (authUser.user?.email ?? "").toLowerCase();
+        if (
+          current.endsWith("@client.lightofhope.local") ||
+          current.endsWith("@contacts.loh.internal")
+        ) {
+          await supabase.auth.admin.updateUserById(profile.user_id, {
+            email: realEmail,
+            email_confirm: true,
+          });
+        }
       }
     } catch (e) {
       failures.push(

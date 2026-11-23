@@ -1,21 +1,30 @@
 import { redirect } from "next/navigation";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
-import { fetchMetaLeads } from "@/lib/notion/metaLeads";
 import { NotionLeadboardBoard } from "@/components/setter/NotionLeadboardBoard";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
 import { SOFT_RELEASE } from "@/lib/softRelease";
+import {
+  fetchLastPipelineSyncRun,
+  fetchMirroredPipelineLeads,
+} from "@/lib/notion/pipelineMirror";
+import { fetchTherapistOptions } from "@/lib/adminTherapistData";
+import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
-/** Soft-Release: Notion Leadboard ausgeblendet — Code bleibt für Re-Enable. */
+/** Notion Arbeits-Pipeline (Spiegel) — Kontakte, noch keine Klienten. */
 export default async function SetterLeadboardPage() {
   if (!SOFT_RELEASE.notionLeadboard) {
     redirect("/setter/leads");
   }
 
   const { user, supabase } = await checkSetterAccess();
-  const { leads, error, fetchedAt, truncated } = await fetchMetaLeads("all");
+  const [{ leads, error, syncedAt, count }, syncRun, therapists] =
+    await Promise.all([
+      fetchMirroredPipelineLeads(),
+      fetchLastPipelineSyncRun(),
+      fetchTherapistOptions(getSupabaseAdminClient()),
+    ]);
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -38,16 +47,34 @@ export default async function SetterLeadboardPage() {
     user.email?.split("@")[0],
   ].filter((v): v is string => Boolean(v && v.trim()));
 
+  const fetchedAt =
+    syncedAt ?? syncRun.finishedAt ?? new Date().toISOString();
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="typo-section font-normal text-white">Notion Leadboard</h1>
+        <h1 className="typo-section font-normal text-white">Pipeline</h1>
         <p className="mt-1 max-w-3xl text-sm text-white/60">
-          Komplette Live-Pipeline aus Notion{" "}
-          <span className="text-white/80">Pipeline Pro / Meta</span>
-          {leads.length ? ` — ${leads.length} Kontakte geladen` : ""}.
-          {truncated ? " (Abruf-Limit erreicht, ggf. unvollständig.)" : ""} Klick öffnet
-          die Kundenkarte als Popup (nur Lesen).
+          Arbeits-Pipeline aus Notion{" "}
+          <span className="text-white/80">
+            Pipeline in der aktuell gearbeitet wird
+          </span>
+          {count ? ` — ${count} Kontakte` : ""}. Klick öffnet die Kontaktkarte
+          (noch kein Klient, bis ein Therapeut zugewiesen ist).
+        </p>
+        <p className="mt-1 text-xs text-white/40">
+          Letzter Sync:{" "}
+          {syncRun.finishedAt
+            ? new Date(syncRun.finishedAt).toLocaleString("de-DE", {
+                timeZone: "Europe/Berlin",
+              })
+            : "noch keiner"}
+          {syncRun.ok === false && syncRun.error
+            ? ` · Fehler: ${syncRun.error}`
+            : ""}
+          {leads.length === 0
+            ? " · Board füllt sich nach dem nächsten Sync (Cron / Hintergrund)."
+            : ""}
         </p>
       </div>
 
@@ -56,7 +83,8 @@ export default async function SetterLeadboardPage() {
         error={error}
         fetchedAt={fetchedAt}
         viewerAliases={viewerAliases}
-        defaultGroupBy="statusSet"
+        therapists={therapists}
+        defaultGroupBy="status"
       />
     </div>
   );

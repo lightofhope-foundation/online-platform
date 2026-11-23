@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { encodeClientIdForUrl } from "@/lib/clientId";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import {
@@ -31,14 +32,21 @@ function isStaff(roles: PortalRole[]): boolean {
   );
 }
 
-function hrefForRoles(roles: PortalRole[], clientId: string): string {
-  const slug = clientId.toLowerCase();
+function hrefForRoles(
+  roles: PortalRole[],
+  clientId: string,
+  kind: "client" | "lead" | "pipeline" = "client"
+): string {
+  const slug = encodeClientIdForUrl(clientId);
   if (userHasPortalRole(roles, "admin")) return `/admin/users/${slug}/info`;
+  if (userHasPortalRole(roles, "teamlead")) {
+    if (kind === "lead") return `/setter/users/${slug}`;
+    return `/therapist/clients/${slug}`;
+  }
   if (userHasPortalRole(roles, "therapist")) return `/therapist/clients/${slug}`;
   if (
     userHasPortalRole(roles, "setter") ||
-    userHasPortalRole(roles, "erstgespraechler") ||
-    userHasPortalRole(roles, "teamlead")
+    userHasPortalRole(roles, "erstgespraechler")
   ) {
     return `/setter/users/${slug}`;
   }
@@ -70,7 +78,6 @@ export async function GET(request: Request) {
 
   const hits: SearchHit[] = [];
   const seenClientIds = new Set<string>();
-  const seenPipelineIds = new Set<string>();
 
   // 1) Profiles / clients + leads (role=client covers both pipeline_status)
   const { data: profiles, error } = await admin
@@ -86,7 +93,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const list = profiles ?? [];
+  // Skip leftover Milanote-dedupe markers (should be soft-deleted; belt & suspenders)
+  const list = (profiles ?? []).filter(
+    (p) => !/^duplikat\s*→/i.test((p.display_alias ?? "").trim())
+  );
   const userIds = list.map((p) => p.user_id);
   const { data: clientRows } =
     userIds.length > 0
@@ -152,7 +162,7 @@ export async function GET(request: Request) {
       email,
       therapistLabel,
       kind,
-      href: hrefForRoles(roles, p.client_id),
+      href: hrefForRoles(roles, p.client_id, kind),
     });
   }
 
@@ -196,39 +206,17 @@ export async function GET(request: Request) {
           therapistLabel: null,
           kind:
             clientRow?.pipeline_status === "lead" ? "lead" : "client",
-          href: hrefForRoles(roles, p.client_id),
+          href: hrefForRoles(
+            roles,
+            p.client_id,
+            clientRow?.pipeline_status === "lead" ? "lead" : "client"
+          ),
         });
       }
     }
   }
 
-  // 3) Notion pipeline contacts (open leads without LOH client yet)
-  if (
-    userHasPortalRole(roles, "admin") ||
-    userHasPortalRole(roles, "setter") ||
-    userHasPortalRole(roles, "erstgespraechler") ||
-    userHasPortalRole(roles, "teamlead") ||
-    userHasPortalRole(roles, "setter_closer")
-  ) {
-    const { data: pipeline } = await admin
-      .from("notion_pipeline_contacts")
-      .select("notion_page_id, name, email, phone, therapeut_notion, loh_user_id")
-      .eq("archived", false)
-      .or(`name.ilike.${like},email.ilike.${like},phone.ilike.${like}`)
-      .limit(15);
-    for (const row of pipeline ?? []) {
-      if (seenPipelineIds.has(row.notion_page_id)) continue;
-      seenPipelineIds.add(row.notion_page_id);
-      hits.push({
-        clientId: null,
-        name: row.name || "Pipeline-Kontakt",
-        email: row.email,
-        therapistLabel: row.therapeut_notion,
-        kind: "pipeline",
-        href: `/setter/pipeline/${encodeURIComponent(row.notion_page_id)}`,
-      });
-    }
-  }
+  // Softlaunch: no Notion-Pipeline search hits (only LOH leads/clients)
 
   return NextResponse.json({
     results: hits.slice(0, 30),

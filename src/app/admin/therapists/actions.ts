@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { checkAdminAccess } from "@/lib/checkAdminAccess";
+import { recordTherapistAssignmentChange } from "@/lib/clientTherapistHistory";
 
 export async function updateDisplayAlias(
   userId: string,
@@ -80,6 +81,9 @@ export async function updateClientTherapistAssignment(
         .from("clients")
         .update({
           therapist_user_id: therapistUserId,
+          ...(therapistUserId
+            ? { pipeline_status: "client" as const }
+            : {}),
           updated_at: now,
         })
         .eq("user_id", clientUserId);
@@ -89,6 +93,7 @@ export async function updateClientTherapistAssignment(
       const { error } = await supabase.from("clients").insert({
         user_id: clientUserId,
         therapist_user_id: therapistUserId,
+        pipeline_status: therapistUserId ? "client" : "lead",
         is_paid: false,
         access_revoked: false,
         created_at: now,
@@ -97,6 +102,12 @@ export async function updateClientTherapistAssignment(
 
       if (error) throw error;
     }
+
+    await recordTherapistAssignmentChange(
+      supabase,
+      clientUserId,
+      therapistUserId
+    );
 
     revalidatePath("/admin/users");
     revalidatePath("/admin/therapists");
