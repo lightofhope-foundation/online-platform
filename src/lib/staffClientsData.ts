@@ -5,6 +5,7 @@ import {
   normalizePipelineStatus,
   type PipelineStatus,
 } from "@/lib/pipelineStatus";
+import { isOnAnyTherapiePlaetze } from "@/lib/therapiePlaetzeAllowlist";
 
 export type StaffPersonRow = {
   user_id: string;
@@ -159,6 +160,15 @@ export async function fetchStaffPipelineRows(
         Boolean(row.notion_page_id.trim())) ||
       src.includes("notion") ||
       src.includes("rp");
+    // Softlaunch Teamlead/Admin-Klientenlisten: nur Therapie-Plätze
+    if (
+      (opts.area === "teamlead" || opts.area === "admin") &&
+      opts.pipelineStatuses.includes("client") &&
+      !isOnAnyTherapiePlaetze(p.first_name, p.last_name, p.display_alias)
+    ) {
+      continue;
+    }
+
     const status = normalizePipelineStatus(c.pipeline_status);
     rows.push({
       user_id: c.user_id,

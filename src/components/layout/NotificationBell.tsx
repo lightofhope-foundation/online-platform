@@ -37,12 +37,14 @@ export function NotificationBell() {
 
   const load = useCallback(async () => {
     if (!enabled) return;
-    const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) return;
+    // getSession = lokal/Cookie, kein Auth-Network-Roundtrip wie getUser()
+    const { data: sess } = await supabase.auth.getSession();
+    const uid = sess.session?.user?.id;
+    if (!uid) return;
     const { data } = await supabase
       .from("staff_notifications")
       .select("id, title, body, href, kind, created_at, read_at")
-      .eq("recipient_user_id", auth.user.id)
+      .eq("recipient_user_id", uid)
       .order("created_at", { ascending: false })
       .limit(40);
     setItems((data as Notif[]) ?? []);
@@ -51,7 +53,8 @@ export function NotificationBell() {
   useEffect(() => {
     void load();
     if (!enabled) return;
-    const t = window.setInterval(() => void load(), 20000);
+    // seltener pollen — 20s Auth+DB war spürbar auf Staff-Seiten
+    const t = window.setInterval(() => void load(), 60_000);
     return () => window.clearInterval(t);
   }, [load, enabled]);
 

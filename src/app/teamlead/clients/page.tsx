@@ -23,7 +23,7 @@ export default async function TeamleadClientsPage() {
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Klienten</h1>
         <p className="mt-1 text-sm text-white/55">
-          Alle Klienten, gruppiert nach Therapeut.
+          Aktuelle Therapie-Plätze, gruppiert nach Therapeut.
         </p>
       </div>
       <StaffPeopleGroupedList

@@ -16,12 +16,13 @@ export type BackgroundLayers = {
 };
 
 const DEFAULT_LAYERS: BackgroundLayers = {
-  galaxy: true,
-  // Second full-screen WebGL shader is the main GPU hog — off by default.
+  // Softlaunch: WebGL Galaxy aus — CSS-Fallback ist spürbar schneller (CPU/GPU).
+  galaxy: false,
   lightRays: false,
 };
 
-const STORAGE_KEY = "loh-bg-layers-v3";
+// v4: neues Default (galaxy off); alte v3-LocalStorage-Werte nicht wieder einschalten
+const STORAGE_KEY = "loh-bg-layers-v4";
 
 type BackgroundLayersContextValue = {
   layers: BackgroundLayers;

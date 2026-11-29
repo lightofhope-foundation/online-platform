@@ -97,19 +97,6 @@ export async function fetchTherapistsWithClients(supabase: AdminClient): Promise
     .eq("role", "therapist")
     .order("created_at", { ascending: true });
 
-  const therapistIds = (therapists ?? []).map((t) => t.user_id);
-  const emailById = new Map<string, string>();
-
-  if (therapistIds.length > 0) {
-    const { data: authUsersRes } = await supabase.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
-    for (const u of authUsersRes?.users ?? []) {
-      if (therapistIds.includes(u.id) && u.email) emailById.set(u.id, u.email);
-    }
-  }
-
   const assignmentsByTherapist = new Map<string, string[]>();
   const therapistByClient = new Map<string, string | null>();
 
@@ -153,8 +140,8 @@ export async function fetchTherapistsWithClients(supabase: AdminClient): Promise
 
     return {
       user_id: t.user_id,
-      label: profileLabel(t as ProfileRow, emailById.get(t.user_id)),
-      email: emailById.get(t.user_id) ?? "—",
+      label: profileLabel(t as ProfileRow),
+      email: "—",
       clients,
     };
   });

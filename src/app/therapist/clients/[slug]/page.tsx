@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
-import { AkteHistoryPanel } from "@/components/staff/AkteHistoryPanel";
+import { AkteHistoryLazy } from "@/components/staff/AkteHistoryLazy";
 import { TherapistClientTiles } from "@/components/therapist/TherapistClientTiles";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
 import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedSwitch";
 import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
 import { checkTherapistAccess } from "@/lib/authRoles";
-import { loadAkteHistory } from "@/lib/akteHistory";
 import {
   isValidClientIdFormat,
   normalizeClientIdForUrl,
@@ -42,10 +41,9 @@ export default async function TherapistClientDetailPage({
   const backLabel = fromTeamleadList ? "← Klienten" : "← Meine Klienten";
 
   const admin = getSupabaseAdminClient();
-  const [staffOptions, history] = await Promise.all([
-    canEdit ? fetchIntakeStaffNameOptions(admin) : Promise.resolve(undefined),
-    loadAkteHistory(admin, detail.userId),
-  ]);
+  const staffOptions = canEdit
+    ? await fetchIntakeStaffNameOptions(admin)
+    : undefined;
 
   const intake = detail.intake;
   const onHold = Boolean(intake.on_hold);
@@ -104,7 +102,7 @@ export default async function TherapistClientDetailPage({
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium text-white">Historie</h2>
-        <AkteHistoryPanel entries={history} />
+        <AkteHistoryLazy clientUserId={detail.userId} />
       </section>
     </div>
   );

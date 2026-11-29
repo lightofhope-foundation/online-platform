@@ -1,11 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import Galaxy from "./Galaxy";
-import LightRays from "./LightRays";
 import { BackgroundErrorBoundary } from "@/components/BackgroundErrorBoundary";
 import { useBackgroundLayers } from "@/components/BackgroundLayersProvider";
 import { LOH_ACCENT, LOH_GALAXY_HUE } from "@/lib/branding";
+
+const Galaxy = dynamic(() => import("./Galaxy"), { ssr: false });
+const LightRays = dynamic(() => import("./LightRays"), { ssr: false });
 
 function useClientMounted() {
   const [mounted, setMounted] = useState(false);
@@ -62,6 +64,11 @@ export function PlatformBackground() {
 
   // Mobile / touch: no WebGL — dual ogl contexts crash iOS Safari (black screen + client error).
   if (lite) {
+    return <div className="page-bg-fallback" aria-hidden />;
+  }
+
+  // Softlaunch default: neither layer — CSS fallback only
+  if (!layers.galaxy && !layers.lightRays) {
     return <div className="page-bg-fallback" aria-hidden />;
   }
 

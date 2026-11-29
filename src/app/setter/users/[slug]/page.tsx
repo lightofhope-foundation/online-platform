@@ -5,10 +5,8 @@ import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedS
 import { LeadLifecycleActions } from "@/components/setter/LeadLifecycleActions";
 import { LeadEgAssignment } from "@/components/setter/LeadEgAssignment";
 import { SetterClientTherapistAssignment } from "@/components/setter/SetterClientTherapistAssignment";
-import { AkteHistoryPanel } from "@/components/staff/AkteHistoryPanel";
-import { loadAkteHistory } from "@/lib/akteHistory";
+import { AkteHistoryLazy } from "@/components/staff/AkteHistoryLazy";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
-import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { fetchTherapistOptions } from "@/lib/adminTherapistData";
 import {
   clientIdLookupVariants,
@@ -53,35 +51,27 @@ export default async function SetterClientDetailPage({
 
   if (!profile?.client_id || profile.role !== "client") notFound();
 
-  const [
-    { data: authUser },
-    therapists,
-    staffOptions,
-    { data: clientRow },
-    { data: egProfiles },
-    { data: egExtras },
-    history,
-  ] = await Promise.all([
-    supabase.auth.admin.getUserById(profile.user_id),
-    fetchTherapistOptions(supabase),
-    fetchIntakeStaffNameOptions(supabase),
-    supabase
-      .from("clients")
-      .select(
-        "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
-      )
-      .eq("user_id", profile.user_id)
-      .maybeSingle(),
-    supabase
-      .from("profiles")
-      .select("user_id, first_name, last_name, display_alias, role")
-      .in("role", ["erstgespraechler", "setter_closer"]),
-    supabase
-      .from("profile_extra_roles")
-      .select("user_id, role")
-      .in("role", ["erstgespraechler", "setter_closer"]),
-    loadAkteHistory(getSupabaseAdminClient(), profile.user_id),
-  ]);
+  // Kein auth.admin.getUserById / keine Historie in SSR — beides war TTFB-schwer
+  const [therapists, staffOptions, { data: clientRow }, { data: egProfiles }, { data: egExtras }] =
+    await Promise.all([
+      fetchTherapistOptions(supabase),
+      fetchIntakeStaffNameOptions(supabase),
+      supabase
+        .from("clients")
+        .select(
+          "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
+        )
+        .eq("user_id", profile.user_id)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("user_id, first_name, last_name, display_alias, role")
+        .in("role", ["erstgespraechler", "setter_closer"]),
+      supabase
+        .from("profile_extra_roles")
+        .select("user_id, role")
+        .in("role", ["erstgespraechler", "setter_closer"]),
+    ]);
 
   const staffIds = new Set<string>();
   if (clientRow?.therapist_user_id) staffIds.add(clientRow.therapist_user_id);
@@ -121,7 +111,6 @@ export default async function SetterClientDetailPage({
     : null;
 
   const intake = hydrateIntakeForDisplay(parseIntake(clientRow?.intake_data), {
-    authEmail: authUser.user?.email ?? null,
     therapistLabel: resolvedTherapistLabel,
   });
 
@@ -263,7 +252,7 @@ export default async function SetterClientDetailPage({
 
       <section className="space-y-3 pt-4">
         <h2 className="text-lg font-medium text-white">Historie</h2>
-        <AkteHistoryPanel entries={history} />
+        <AkteHistoryLazy clientUserId={profile.user_id} />
       </section>
     </div>
   );

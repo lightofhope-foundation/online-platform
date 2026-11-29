@@ -63,12 +63,30 @@ export function RoleViewSwitcher() {
 
   useEffect(() => {
     let cancelled = false;
+    const CACHE_KEY = "loh-portal-views-v1";
+    try {
+      const cached = sessionStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as RoleView[];
+        if (Array.isArray(parsed) && parsed.length) setViews(parsed);
+      }
+    } catch {
+      /* ignore */
+    }
     (async () => {
       try {
         const res = await fetch("/api/me/portal-roles");
         if (!res.ok) return;
         const data = (await res.json()) as { views?: RoleView[] };
-        if (!cancelled) setViews(data.views ?? []);
+        const next = data.views ?? [];
+        if (!cancelled) {
+          setViews(next);
+          try {
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify(next));
+          } catch {
+            /* ignore */
+          }
+        }
       } catch {
         /* ignore */
       }
