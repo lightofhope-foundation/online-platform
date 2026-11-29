@@ -4,15 +4,13 @@ import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
 import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedSwitch";
 import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
-import { AkteHistoryPanel } from "@/components/staff/AkteHistoryPanel";
-import { loadAkteHistory } from "@/lib/akteHistory";
+import { AkteHistoryLazy } from "@/components/staff/AkteHistoryLazy";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import {
   clientIdLookupVariants,
   isValidClientIdFormat,
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
-import { fetchIntakeStaffNameOptions } from "@/lib/intakeStaffOptions";
 import { hydrateIntakeForDisplay, parseIntake } from "@/lib/leadVault";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
 import { normalizePipelineStatus } from "@/lib/pipelineStatus";
@@ -41,18 +39,13 @@ export default async function AdminUserInfoPage({
     redirect(`/admin/users/${encodeURIComponent(clientId)}`);
   }
 
-  const { data: authUserRes } = await admin.auth.admin.getUserById(profile.user_id);
-  const [{ data: clientRow }, staffOptions, history] = await Promise.all([
-    admin
-      .from("clients")
-      .select(
-        "intake_data, access_revoked, archived_at, pipeline_status, therapist_user_id"
-      )
-      .eq("user_id", profile.user_id)
-      .maybeSingle(),
-    fetchIntakeStaffNameOptions(admin),
-    loadAkteHistory(admin, profile.user_id),
-  ]);
+  const { data: clientRow } = await admin
+    .from("clients")
+    .select(
+      "intake_data, access_revoked, archived_at, pipeline_status, therapist_user_id"
+    )
+    .eq("user_id", profile.user_id)
+    .maybeSingle();
 
   let therapistLabel: string | null = null;
   if (clientRow?.therapist_user_id) {
@@ -72,14 +65,13 @@ export default async function AdminUserInfoPage({
   }
 
   const intake = hydrateIntakeForDisplay(parseIntake(clientRow?.intake_data), {
-    authEmail: authUserRes?.user?.email ?? null,
     therapistLabel,
   });
 
   const label = resolvePersonLabel(
     profile.first_name,
     profile.last_name,
-    authUserRes?.user?.email,
+    intake.email ?? null,
     profile.display_alias
   );
   const pipelineStatus = normalizePipelineStatus(clientRow?.pipeline_status);
@@ -109,7 +101,6 @@ export default async function AdminUserInfoPage({
         }
         editable
         saveVia="admin"
-        staffOptions={staffOptions}
       />
 
       <ClientOnHoldSwitch
@@ -124,7 +115,7 @@ export default async function AdminUserInfoPage({
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium text-white">Historie</h2>
-        <AkteHistoryPanel entries={history} />
+        <AkteHistoryLazy clientUserId={profile.user_id} />
       </section>
     </div>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
 import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedSwitch";
@@ -13,7 +14,6 @@ import {
   isValidClientIdFormat,
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
-import { fetchIntakeStaffNameOptions } from "@/lib/intakeStaffOptions";
 import { hydrateIntakeForDisplay, parseIntake } from "@/lib/leadVault";
 import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
@@ -24,8 +24,107 @@ import {
   PIPELINE_STATUS_LABEL,
 } from "@/lib/pipelineStatus";
 import { userHasPortalRole } from "@/lib/userRoles";
+import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
+
+async function TherapistAssignSection({
+  clientUserId,
+  currentTherapistUserId,
+  currentTherapistLabel,
+  redirectOnAssign,
+}: {
+  clientUserId: string;
+  currentTherapistUserId: string | null;
+  currentTherapistLabel: string | null;
+  redirectOnAssign: string;
+}) {
+  const supabase = getSupabaseAdminClient();
+  const therapists = await fetchTherapistOptions(supabase);
+  return (
+    <>
+      <div className="mx-1 border-t border-white/10" role="separator" aria-hidden />
+      <section className="rounded-[20px] border border-white/12 bg-white/[0.03] p-5">
+        <h2 className="mb-1 text-lg font-medium text-white">Therapeut zuweisen</h2>
+        <p className="mb-4 text-sm text-white/50">
+          Zuweisung macht den Lead zum Klienten — erscheint dann unter „Meine
+          Klienten“ des Therapeuten.
+        </p>
+        <SetterClientTherapistAssignment
+          clientUserId={clientUserId}
+          currentTherapistUserId={currentTherapistUserId}
+          currentTherapistLabel={currentTherapistLabel}
+          therapists={therapists}
+          redirectOnAssign={redirectOnAssign}
+        />
+      </section>
+    </>
+  );
+}
+
+async function EgAssignSection({
+  clientUserId,
+  currentEgUserId,
+  currentEgLabel,
+}: {
+  clientUserId: string;
+  currentEgUserId: string | null;
+  currentEgLabel: string | null;
+}) {
+  const supabase = getSupabaseAdminClient();
+  const [{ data: egProfiles }, { data: egExtras }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("user_id, first_name, last_name, display_alias, role")
+      .in("role", ["erstgespraechler", "setter_closer"]),
+    supabase
+      .from("profile_extra_roles")
+      .select("user_id, role")
+      .in("role", ["erstgespraechler", "setter_closer"]),
+  ]);
+
+  const egIds = new Set<string>();
+  (egProfiles ?? []).forEach((p) => egIds.add(p.user_id));
+  (egExtras ?? []).forEach((p) => egIds.add(p.user_id));
+
+  const missingIds = [...egIds].filter(
+    (id) => !(egProfiles ?? []).some((p) => p.user_id === id)
+  );
+  const { data: missingProfiles } =
+    missingIds.length > 0
+      ? await supabase
+          .from("profiles")
+          .select("user_id, first_name, last_name, display_alias")
+          .in("user_id", missingIds)
+      : { data: [] as Array<{
+          user_id: string;
+          first_name: string | null;
+          last_name: string | null;
+          display_alias: string | null;
+        }> };
+
+  const labelById = new Map<string, string>();
+  for (const p of [...(egProfiles ?? []), ...(missingProfiles ?? [])]) {
+    labelById.set(
+      p.user_id,
+      resolvePersonLabel(p.first_name, p.last_name, null, p.display_alias)
+    );
+  }
+
+  const egOptions = [...egIds].map((id) => ({
+    user_id: id,
+    label: labelById.get(id) ?? id.slice(0, 8),
+  }));
+
+  return (
+    <LeadEgAssignment
+      clientUserId={clientUserId}
+      currentEgUserId={currentEgUserId}
+      currentEgLabel={currentEgLabel}
+      options={egOptions}
+    />
+  );
+}
 
 export default async function SetterClientDetailPage({
   params,
@@ -40,7 +139,8 @@ export default async function SetterClientDetailPage({
   const clientId = normalizeClientIdForUrl(slug);
   if (!isValidClientIdFormat(clientId)) notFound();
 
-  const { supabase, roles } = await checkSetterAccess();
+  const { roles } = await checkSetterAccess();
+  const supabase = getSupabaseAdminClient();
 
   const { data: profiles } = await supabase
     .from("profiles")
@@ -51,37 +151,20 @@ export default async function SetterClientDetailPage({
 
   if (!profile?.client_id || profile.role !== "client") notFound();
 
-  // Kein auth.admin.getUserById / keine Historie in SSR — beides war TTFB-schwer
-  const [therapists, staffOptions, { data: clientRow }, { data: egProfiles }, { data: egExtras }] =
-    await Promise.all([
-      fetchTherapistOptions(supabase),
-      fetchIntakeStaffNameOptions(supabase),
-      supabase
-        .from("clients")
-        .select(
-          "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
-        )
-        .eq("user_id", profile.user_id)
-        .maybeSingle(),
-      supabase
-        .from("profiles")
-        .select("user_id, first_name, last_name, display_alias, role")
-        .in("role", ["erstgespraechler", "setter_closer"]),
-      supabase
-        .from("profile_extra_roles")
-        .select("user_id, role")
-        .in("role", ["erstgespraechler", "setter_closer"]),
-    ]);
+  // Kritikalpfad: nur Akte-Row — Staff-Dropdowns / Zuweisungsoptionen lazy
+  const { data: clientRow } = await supabase
+    .from("clients")
+    .select(
+      "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
+    )
+    .eq("user_id", profile.user_id)
+    .maybeSingle();
 
   const staffIds = new Set<string>();
   if (clientRow?.therapist_user_id) staffIds.add(clientRow.therapist_user_id);
   if (clientRow?.erstgespraechler_user_id) {
     staffIds.add(clientRow.erstgespraechler_user_id);
   }
-  const missingEgFromExtras = (egExtras ?? [])
-    .map((e) => e.user_id)
-    .filter((id) => !(egProfiles ?? []).some((p) => p.user_id === id));
-  for (const id of missingEgFromExtras) staffIds.add(id);
 
   const { data: staffProfiles } =
     staffIds.size > 0
@@ -135,27 +218,11 @@ export default async function SetterClientDetailPage({
     userHasPortalRole(roles, "admin") ||
     userHasPortalRole(roles, "teamlead");
 
-  // Softlaunch: Convert-Button weg — nur „Verloren“; Therapeut-Zuweisung = Klient
   const showConvert = pipelineStatus === "lead";
-  const showTherapistAssign =
-    isEg && canAssignTherapist(pipelineStatus);
+  const showTherapistAssign = isEg && canAssignTherapist(pipelineStatus);
   const showTherapistAssignSetter =
     isSetter && canAssignTherapist(pipelineStatus);
   const showTherapistSection = showTherapistAssign || showTherapistAssignSetter;
-
-  const egIds = new Set<string>();
-  (egProfiles ?? []).forEach((p) => egIds.add(p.user_id));
-  (egExtras ?? []).forEach((p) => egIds.add(p.user_id));
-
-  const egOptions = [...egIds].map((id) => {
-    const p = (egProfiles ?? []).find((x) => x.user_id === id);
-    return {
-      user_id: id,
-      label: p
-        ? resolvePersonLabel(p.first_name, p.last_name, null, p.display_alias)
-        : labelById.get(id) ?? id.slice(0, 8),
-    };
-  });
 
   const backHref = egView ? "/setter/eg" : "/setter/leads";
   const backLabel = egView ? "← Zugewiesene Leads" : "← Leads";
@@ -201,7 +268,6 @@ export default async function SetterClientDetailPage({
         }
         editable
         saveVia="setter"
-        staffOptions={staffOptions}
       />
 
       {pipelineStatus === "client" ? (
@@ -222,32 +288,32 @@ export default async function SetterClientDetailPage({
       ) : null}
 
       {isSetter && pipelineStatus === "lead" ? (
-        <LeadEgAssignment
-          clientUserId={profile.user_id}
-          currentEgUserId={clientRow?.erstgespraechler_user_id ?? null}
-          currentEgLabel={currentEgLabel}
-          options={egOptions}
-        />
+        <Suspense
+          fallback={
+            <div className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]" />
+          }
+        >
+          <EgAssignSection
+            clientUserId={profile.user_id}
+            currentEgUserId={clientRow?.erstgespraechler_user_id ?? null}
+            currentEgLabel={currentEgLabel}
+          />
+        </Suspense>
       ) : null}
 
       {showTherapistSection ? (
-        <>
-          <div className="mx-1 border-t border-white/10" role="separator" aria-hidden />
-          <section className="rounded-[20px] border border-white/12 bg-white/[0.03] p-5">
-            <h2 className="mb-1 text-lg font-medium text-white">Therapeut zuweisen</h2>
-            <p className="mb-4 text-sm text-white/50">
-              Zuweisung macht den Lead zum Klienten — erscheint dann unter „Meine
-              Klienten“ des Therapeuten.
-            </p>
-            <SetterClientTherapistAssignment
-              clientUserId={profile.user_id}
-              currentTherapistUserId={clientRow?.therapist_user_id ?? null}
-              currentTherapistLabel={resolvedTherapistLabel}
-              therapists={therapists}
-              redirectOnAssign={egView ? `/setter/eg${detailQuery}` : "/setter/clients"}
-            />
-          </section>
-        </>
+        <Suspense
+          fallback={
+            <div className="h-36 animate-pulse rounded-[20px] border border-white/10 bg-white/[0.03]" />
+          }
+        >
+          <TherapistAssignSection
+            clientUserId={profile.user_id}
+            currentTherapistUserId={clientRow?.therapist_user_id ?? null}
+            currentTherapistLabel={resolvedTherapistLabel}
+            redirectOnAssign={egView ? `/setter/eg${detailQuery}` : "/setter/clients"}
+          />
+        </Suspense>
       ) : null}
 
       <section className="space-y-3 pt-4">

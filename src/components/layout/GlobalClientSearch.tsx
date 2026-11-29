@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { resolveNavArea } from "@/lib/navConfig";
 
 type SearchHit = {
@@ -30,7 +31,6 @@ function highlight(text: string, q: string) {
 
 export function GlobalClientSearch() {
   const pathname = usePathname();
-  const router = useRouter();
   const area = resolveNavArea(pathname);
   const enabled = area !== "client";
 
@@ -160,12 +160,13 @@ export function GlobalClientSearch() {
             ) : (
               results.map((hit) => (
                 <li key={`${hit.kind ?? "x"}-${hit.clientId ?? hit.href}`}>
-                  <button
-                    type="button"
+                  {/* Echter Link: Prefetch + NavigationProgress (button+router.push blockierte beides) */}
+                  <Link
+                    href={hit.href}
+                    prefetch
                     onClick={() => {
                       setOpen(false);
                       setQ("");
-                      router.push(hit.href);
                     }}
                     className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition hover:bg-[#63eca9]/10"
                   >
@@ -187,7 +188,7 @@ export function GlobalClientSearch() {
                         {hit.email ? ` · ${hit.email}` : ""}
                       </span>
                     </span>
-                  </button>
+                  </Link>
                 </li>
               ))
             )}

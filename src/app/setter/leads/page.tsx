@@ -1,10 +1,7 @@
 import Link from "next/link";
-import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedList";
+import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
-import {
-  fetchStaffPipelineRows,
-  groupLeadsFlat,
-} from "@/lib/staffClientsData";
+import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
 import { SOFT_RELEASE } from "@/lib/softRelease";
 
 export const dynamic = "force-dynamic";
@@ -31,8 +28,7 @@ export default async function SetterLeadsPage() {
           </Link>
           <h1 className="mt-2 typo-page-title font-semibold">Leads</h1>
           <p className="mt-1 max-w-2xl text-sm text-white/55">
-            Soft-Release-Pipeline in LOH — ohne Notion-Pull. Setter pflegt die Akte;
-            Erstgesprächler wandelt in Klienten um oder markiert verloren.
+            Suche und Pagination (10 pro Seite) — Soft-Release-Pipeline in LOH.
           </p>
         </div>
         {SOFT_RELEASE.manualLeadCreate ? (
@@ -45,18 +41,20 @@ export default async function SetterLeadsPage() {
         ) : null}
       </div>
 
-      <StaffPeopleGroupedList
-        groups={groupLeadsFlat(openLeads)}
+      <StaffDirectoryList
+        items={openLeads}
         emptyHint="Keine offenen Leads."
+        searchPlaceholder="Lead suchen (Name, E-Mail, ID) …"
         showPipelineStatus
       />
 
       {lostLeads.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-white/70">Verloren</h2>
-          <StaffPeopleGroupedList
-            groups={groupLeadsFlat(lostLeads, "Verloren")}
+          <StaffDirectoryList
+            items={lostLeads}
             emptyHint=""
+            searchPlaceholder="Verlorene Leads suchen …"
             showPipelineStatus
           />
         </section>

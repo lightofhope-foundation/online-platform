@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import type { CustomIntakeCard, LeadIntakeView } from "@/lib/leadVault";
 import { PencilIcon } from "@/components/icons/Icons";
 import { DarkSelect } from "@/components/ui/DarkSelect";
@@ -169,7 +169,7 @@ export function LeadDetailCards({
   showTitle = true,
   editable = false,
   saveVia = "therapist",
-  staffOptions,
+  staffOptions: staffOptionsProp,
 }: Props) {
   const [data, setData] = useState<LeadIntakeView>(initial);
   const [editing, setEditing] = useState<CardKey | null>(null);
@@ -179,6 +179,28 @@ export function LeadDetailCards({
   const [addFieldOpen, setAddFieldOpen] = useState<0 | 1 | 2 | null>(null);
   const [newFieldTitle, setNewFieldTitle] = useState("");
   const [newFieldAccent, setNewFieldAccent] = useState(ACCENT_CHOICES[0].className);
+  const [staffOptions, setStaffOptions] = useState<
+    IntakeStaffNameOptions | undefined
+  >(staffOptionsProp);
+
+  // Dropdown-Namen lazy nachladen — hält SSR-Kritikalpfad schlank (Search→Akte)
+  useEffect(() => {
+    if (staffOptionsProp) {
+      setStaffOptions(staffOptionsProp);
+      return;
+    }
+    if (!editable) return;
+    let cancelled = false;
+    void fetch("/api/staff/intake-options")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: IntakeStaffNameOptions | null) => {
+        if (!cancelled && json) setStaffOptions(json);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editable, staffOptionsProp]);
 
   const persist = (next: LeadIntakeView, closeEdit = true) => {
     if (!clientId || !editable) return;

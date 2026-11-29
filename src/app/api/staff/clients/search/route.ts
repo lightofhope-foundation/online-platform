@@ -21,6 +21,13 @@ type SearchHit = {
   href: string;
 };
 
+type SlimClientRow = {
+  user_id: string;
+  therapist_user_id: string | null;
+  email: string | null;
+  pipeline_status: string | null;
+};
+
 function isStaff(roles: PortalRole[]): boolean {
   return (
     userHasPortalRole(roles, "admin") ||
@@ -102,15 +109,19 @@ export async function GET(request: Request) {
     userIds.length > 0
       ? await admin
           .from("clients")
-          .select("user_id, therapist_user_id, intake_data, pipeline_status")
+          .select(
+            "user_id, therapist_user_id, email:intake_data->>email, pipeline_status"
+          )
           .in("user_id", userIds)
           .is("deleted_at", null)
-      : { data: [] as { user_id: string; therapist_user_id: string | null; intake_data: unknown; pipeline_status: string | null }[] };
+      : { data: [] as SlimClientRow[] };
 
-  const clientByUser = new Map((clientRows ?? []).map((c) => [c.user_id, c]));
+  const clientByUser = new Map(
+    ((clientRows ?? []) as SlimClientRow[]).map((c) => [c.user_id, c])
+  );
   const therapistIds = [
     ...new Set(
-      (clientRows ?? [])
+      ((clientRows ?? []) as SlimClientRow[])
         .map((c) => c.therapist_user_id)
         .filter((id): id is string => Boolean(id))
     ),
@@ -133,15 +144,9 @@ export async function GET(request: Request) {
   for (const p of list) {
     if (!p.client_id) continue;
     const clientRow = clientByUser.get(p.user_id);
-    const intake =
-      clientRow?.intake_data &&
-      typeof clientRow.intake_data === "object" &&
-      !Array.isArray(clientRow.intake_data)
-        ? (clientRow.intake_data as Record<string, unknown>)
-        : {};
     const email =
-      typeof intake.email === "string" && intake.email.trim()
-        ? intake.email.trim()
+      typeof clientRow?.email === "string" && clientRow.email.trim()
+        ? clientRow.email.trim()
         : null;
     const name = resolvePersonLabel(
       p.first_name,
@@ -166,15 +171,18 @@ export async function GET(request: Request) {
     });
   }
 
-  // 2) Also match intake email
+  // 2) Also match intake email — nur E-Mail-Pfad, kein volles intake_data
   if (hits.length < 20) {
     const { data: byEmail } = await admin
       .from("clients")
-      .select("user_id, therapist_user_id, intake_data, pipeline_status")
+      .select(
+        "user_id, therapist_user_id, email:intake_data->>email, pipeline_status"
+      )
       .filter("intake_data->>email", "ilike", like)
       .is("deleted_at", null)
       .limit(15);
-    const extraIds = (byEmail ?? [])
+    const slimEmail = (byEmail ?? []) as SlimClientRow[];
+    const extraIds = slimEmail
       .map((c) => c.user_id)
       .filter((id) => !userIds.includes(id));
     if (extraIds.length) {
@@ -184,15 +192,9 @@ export async function GET(request: Request) {
         .in("user_id", extraIds);
       for (const p of extraProfiles ?? []) {
         if (!p.client_id || seenClientIds.has(p.client_id.toLowerCase())) continue;
-        const clientRow = (byEmail ?? []).find((c) => c.user_id === p.user_id);
-        const intake =
-          clientRow?.intake_data &&
-          typeof clientRow.intake_data === "object" &&
-          !Array.isArray(clientRow.intake_data)
-            ? (clientRow.intake_data as Record<string, unknown>)
-            : {};
+        const clientRow = slimEmail.find((c) => c.user_id === p.user_id);
         const email =
-          typeof intake.email === "string" ? intake.email.trim() : null;
+          typeof clientRow?.email === "string" ? clientRow.email.trim() : null;
         seenClientIds.add(p.client_id.toLowerCase());
         hits.push({
           clientId: p.client_id,
@@ -215,8 +217,6 @@ export async function GET(request: Request) {
       }
     }
   }
-
-  // Softlaunch: no Notion-Pipeline search hits (only LOH leads/clients)
 
   return NextResponse.json({
     results: hits.slice(0, 30),

@@ -1,10 +1,7 @@
 import Link from "next/link";
-import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedList";
+import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
-import {
-  fetchStaffPipelineRows,
-  groupRowsByTherapist,
-} from "@/lib/staffClientsData";
+import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +20,14 @@ export default async function AdminClientsPage() {
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Klienten</h1>
         <p className="mt-1 text-sm text-white/55">
-          Alle Klienten, gruppiert nach zugewiesenem Therapeuten.
+          Flache Liste · Sofortsuche · 10 pro Seite.
         </p>
       </div>
-      <StaffPeopleGroupedList
-        groups={groupRowsByTherapist(rows)}
+      <StaffDirectoryList
+        items={rows}
         emptyHint="Noch keine Klienten."
+        searchPlaceholder="Klient suchen (Name, E-Mail, ID, Therapeut) …"
+        showTherapist
       />
     </div>
   );

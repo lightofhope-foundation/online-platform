@@ -88,9 +88,41 @@ export type LeadIntakeView = {
   custom_cards?: CustomIntakeCard[];
 };
 
+const INTAKE_VIEW_KEYS: (keyof LeadIntakeView)[] = [
+  "setter_name",
+  "closer_name",
+  "phone",
+  "email",
+  "address",
+  "therapist_name",
+  "price_per_session",
+  "session_start",
+  "agreement_signed",
+  "platform_added",
+  "on_hold",
+  "problems",
+  "side_note",
+  "goals",
+  "expectations",
+  "consequences",
+  "value_set",
+  "value_tags",
+  "free_notes",
+  "notion_infotext",
+  "custom_cards",
+];
+
+/** Nur bekannte Akte-Felder — verhindert Milanote-/Sync-Junk im RSC-Payload. */
 export function parseIntake(raw: Json | null | undefined): LeadIntakeView {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  return raw as LeadIntakeView;
+  const src = raw as Record<string, unknown>;
+  const out: LeadIntakeView = {};
+  for (const key of INTAKE_VIEW_KEYS) {
+    if (key in src) {
+      (out as Record<string, unknown>)[key] = src[key];
+    }
+  }
+  return out;
 }
 
 /** Platzhalter-Mails aus Seed/Milanote-Sync — nie als echte Kontakt-Mail zeigen. */

@@ -11,8 +11,6 @@ import {
   isValidClientIdFormat,
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
-import { fetchIntakeStaffNameOptions } from "@/lib/intakeStaffOptions";
-import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { loadTherapistClientDetail } from "@/lib/therapistClients";
 import { userHasClientStaffOverride } from "@/lib/userRoles";
 
@@ -39,11 +37,6 @@ export default async function TherapistClientDetailPage({
   const fromTeamleadList = staffOverride && !detail.isAssignedTherapist;
   const backHref = fromTeamleadList ? "/teamlead/clients" : "/therapist/clients";
   const backLabel = fromTeamleadList ? "← Klienten" : "← Meine Klienten";
-
-  const admin = getSupabaseAdminClient();
-  const staffOptions = canEdit
-    ? await fetchIntakeStaffNameOptions(admin)
-    : undefined;
 
   const intake = detail.intake;
   const onHold = Boolean(intake.on_hold);
@@ -78,7 +71,6 @@ export default async function TherapistClientDetailPage({
           detail.archived ? "archiviert" : onHold ? "on hold" : null
         }
         editable={canEdit}
-        staffOptions={staffOptions}
       />
 
       {canEdit ? (

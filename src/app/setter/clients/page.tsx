@@ -1,10 +1,7 @@
 import Link from "next/link";
-import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedList";
+import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
-import {
-  fetchStaffPipelineRows,
-  groupRowsByTherapist,
-} from "@/lib/staffClientsData";
+import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +11,6 @@ export default async function SetterAllClientsPage() {
     pipelineStatuses: ["client"],
     area: "setter",
   });
-  const groups = groupRowsByTherapist(rows);
 
   return (
     <div className="space-y-6">
@@ -24,13 +20,14 @@ export default async function SetterAllClientsPage() {
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Klienten</h1>
         <p className="mt-1 max-w-2xl text-sm text-white/55">
-          Alle Klienten (keine Leads), sortiert nach zugewiesenem Therapeuten. Akte öffnen
-          über die Zeile oder die globale Suche.
+          Flache Liste · Sofortsuche · 10 pro Seite.
         </p>
       </div>
-      <StaffPeopleGroupedList
-        groups={groups}
+      <StaffDirectoryList
+        items={rows}
         emptyHint="Noch keine Klienten in der Pipeline."
+        searchPlaceholder="Klient suchen (Name, E-Mail, ID, Therapeut) …"
+        showTherapist
       />
     </div>
   );
