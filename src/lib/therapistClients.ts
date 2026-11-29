@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { clientIdLookupVariants, encodeClientIdForUrl } from "@/lib/clientId";
-import { loadOtherTherapistsEverAssigned } from "@/lib/clientTherapistHistory";
 import {
   hydrateIntakeForDisplay,
   isSyntheticClientEmail,
