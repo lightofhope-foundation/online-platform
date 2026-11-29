@@ -5,7 +5,14 @@ import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
 
 export const dynamic = "force-dynamic";
 
-export default async function TeamleadClientsPage() {
+export default async function TeamleadClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ therapeut?: string }>;
+}) {
+  const sp = await searchParams;
+  const initialQuery = sp.therapeut?.trim() ?? "";
+
   const supabase = getSupabaseAdminClient();
   const rows = await fetchStaffPipelineRows(supabase, {
     pipelineStatuses: ["client"],
@@ -28,6 +35,7 @@ export default async function TeamleadClientsPage() {
         emptyHint="Noch keine Klienten."
         searchPlaceholder="Klient suchen (Name, E-Mail, ID, Therapeut) …"
         showTherapist
+        initialQuery={initialQuery}
       />
     </div>
   );

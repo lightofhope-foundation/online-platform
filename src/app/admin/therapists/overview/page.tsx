@@ -2,14 +2,14 @@ import Link from "next/link";
 import { TherapistTeamBoard } from "@/components/staff/TherapistTeamBoard";
 import { TherapistViewTabs } from "@/components/admin/TherapistViewTabs";
 import { checkAdminAccess } from "@/lib/checkAdminAccess";
-import { loadAllTherapistsWithClients } from "@/lib/teamleadTherapists";
+import { loadAllTherapistSummaries } from "@/lib/teamleadTherapists";
 
 export const dynamic = "force-dynamic";
 
-/** Admin: all therapists with their clients (active + archived). */
+/** Admin: all therapists with active client counts. */
 export default async function AdminTherapistsOverviewPage() {
   const { supabase } = await checkAdminAccess();
-  const cards = await loadAllTherapistsWithClients(supabase);
+  const cards = await loadAllTherapistSummaries(supabase);
 
   return (
     <div className="space-y-8">
@@ -19,7 +19,7 @@ export default async function AdminTherapistsOverviewPage() {
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Therapeuten</h1>
         <p className="mt-1 text-sm text-white/60">
-          Alle Therapeut:innen mit zugewiesenen Klienten — aktiv und archiviert.
+          Alle Therapeut:innen mit Anzahl aktiver (nicht archivierter) Klienten.
         </p>
       </div>
 

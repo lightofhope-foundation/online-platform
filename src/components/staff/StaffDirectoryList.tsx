@@ -25,6 +25,8 @@ type StaffDirectoryListProps = {
   /** Therapeuten-Label als Meta zeigen (flach, nicht gruppiert) */
   showTherapist?: boolean;
   showPipelineStatus?: boolean;
+  /** z. B. aus ?therapeut=… (Mein-Team-Klick) */
+  initialQuery?: string;
 };
 
 function matchesQuery(item: StaffDirectoryItem, q: string): boolean {
@@ -50,8 +52,9 @@ export function StaffDirectoryList({
   searchPlaceholder = "Name, E-Mail oder ID suchen …",
   showTherapist = false,
   showPipelineStatus = false,
+  initialQuery = "",
 }: StaffDirectoryListProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
   const deferredQuery = useDeferredValue(query.trim());
 

@@ -1,32 +1,57 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { loadOtherTherapistsEverAssigned } from "@/lib/clientTherapistHistory";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
-import { isOnTherapiePlaetzeForTherapist } from "@/lib/therapiePlaetzeAllowlist";
 
 export type TeamTherapistStatus = "active" | "training" | "inactive";
 
-export type TeamTherapistClient = {
-  userId: string;
-  clientId: string;
-  name: string;
-  archived: boolean;
-  onPlaetze: boolean;
-  /** Other therapists ever assigned (shown under Archiviert) */
-  otherTherapists?: string[];
-  href: string;
-};
-
-export type TeamTherapistCard = {
+/** Schlanke Team-Übersicht — kein Client-Detail / keine History. */
+export type TeamTherapistSummary = {
   userId: string;
   name: string;
   status: TeamTherapistStatus;
-  clients: TeamTherapistClient[];
+  /** Nur nicht-archivierte Klienten (`archived_at` null) */
+  activeClientCount: number;
+  /** Link zur Klienten-Liste, vorgefiltert auf diesen Therapeuten */
+  clientsHref: string;
 };
 
-export async function loadTeamleadTherapistCards(
+function therapistDisplayName(p: {
+  first_name: string | null;
+  last_name: string | null;
+  display_alias: string | null;
+}): string {
+  const alias = p.display_alias?.trim();
+  if (alias) return alias;
+  return resolvePersonLabel(p.first_name, p.last_name, null, null);
+}
+
+async function countActiveClientsByTherapist(
+  supabase: SupabaseClient,
+  therapistIds: string[]
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const id of therapistIds) counts.set(id, 0);
+  if (therapistIds.length === 0) return counts;
+
+  const { data } = await supabase
+    .from("clients")
+    .select("therapist_user_id")
+    .in("therapist_user_id", therapistIds)
+    .eq("pipeline_status", "client")
+    .is("deleted_at", null)
+    .is("archived_at", null);
+
+  for (const row of data ?? []) {
+    const tid = row.therapist_user_id;
+    if (!tid) continue;
+    counts.set(tid, (counts.get(tid) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export async function loadTeamleadTherapistSummaries(
   supabase: SupabaseClient,
   teamleadUserId: string
-): Promise<TeamTherapistCard[]> {
+): Promise<TeamTherapistSummary[]> {
   const { data: links } = await supabase
     .from("teamlead_therapist_links")
     .select("therapist_user_id, status")
@@ -42,96 +67,32 @@ export async function loadTeamleadTherapistCards(
     ])
   );
 
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("user_id, first_name, last_name, display_alias")
-    .in("user_id", therapistIds);
+  const [{ data: profiles }, counts] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("user_id, first_name, last_name, display_alias")
+      .in("user_id", therapistIds),
+    countActiveClientsByTherapist(supabase, therapistIds),
+  ]);
 
-  const { data: clients } = await supabase
-    .from("clients")
-    .select("user_id, therapist_user_id, archived_at")
-    .in("therapist_user_id", therapistIds)
-    .eq("pipeline_status", "client")
-    .is("deleted_at", null);
-
-  const clientUserIds = [...new Set((clients ?? []).map((c) => c.user_id))];
-  const { data: clientProfiles } =
-    clientUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("user_id, client_id, first_name, last_name, display_alias")
-          .in("user_id", clientUserIds)
-      : { data: [] as { user_id: string; client_id: string | null; first_name: string | null; last_name: string | null; display_alias: string | null }[] };
-
-  const clientProfileById = new Map(
-    (clientProfiles ?? []).map((p) => [p.user_id, p])
-  );
-
-  const otherByTherapist = new Map<string, Map<string, string[]>>();
-  await Promise.all(
-    therapistIds.map(async (tid) => {
-      const ids = (clients ?? [])
-        .filter((c) => c.therapist_user_id === tid)
-        .map((c) => c.user_id);
-      otherByTherapist.set(
-        tid,
-        await loadOtherTherapistsEverAssigned(supabase, ids, tid)
-      );
-    })
-  );
-
-  const cards: TeamTherapistCard[] = [];
-  for (const tp of profiles ?? []) {
-    const tName =
-      tp.display_alias?.trim() ||
-      resolvePersonLabel(tp.first_name, tp.last_name, null, null);
-    const mine = (clients ?? []).filter((c) => c.therapist_user_id === tp.user_id);
-    const others = otherByTherapist.get(tp.user_id) ?? new Map();
-    const list: TeamTherapistClient[] = [];
-    for (const c of mine) {
-      const cp = clientProfileById.get(c.user_id);
-      if (!cp?.client_id) continue;
-      const onPlaetze = isOnTherapiePlaetzeForTherapist(
-        tName,
-        cp.first_name,
-        cp.last_name,
-        cp.display_alias
-      );
-      const otherTherapists = others.get(c.user_id);
-      list.push({
-        userId: c.user_id,
-        clientId: cp.client_id,
-        name: resolvePersonLabel(
-          cp.first_name,
-          cp.last_name,
-          null,
-          cp.display_alias
-        ),
-        archived: Boolean(c.archived_at) || !onPlaetze,
-        onPlaetze,
-        otherTherapists:
-          otherTherapists && otherTherapists.length > 0
-            ? otherTherapists
-            : undefined,
-        href: `/therapist/clients/${cp.client_id.toLowerCase()}`,
-      });
-    }
-    list.sort((a, b) => a.name.localeCompare(b.name, "de"));
-    cards.push({
+  const summaries: TeamTherapistSummary[] = (profiles ?? []).map((tp) => {
+    const name = therapistDisplayName(tp);
+    return {
       userId: tp.user_id,
-      name: tName,
+      name,
       status: statusById.get(tp.user_id) ?? "active",
-      clients: list,
-    });
-  }
+      activeClientCount: counts.get(tp.user_id) ?? 0,
+      clientsHref: `/teamlead/clients?therapeut=${encodeURIComponent(name)}`,
+    };
+  });
 
-  cards.sort((a, b) => a.name.localeCompare(b.name, "de"));
-  return cards;
+  summaries.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  return summaries;
 }
 
-export async function loadAllTherapistsWithClients(
+export async function loadAllTherapistSummaries(
   supabase: SupabaseClient
-): Promise<TeamTherapistCard[]> {
+): Promise<TeamTherapistSummary[]> {
   const { data: therapists } = await supabase
     .from("profiles")
     .select("user_id, first_name, last_name, display_alias")
@@ -141,82 +102,21 @@ export async function loadAllTherapistsWithClients(
   const therapistIds = (therapists ?? []).map((t) => t.user_id);
   if (therapistIds.length === 0) return [];
 
-  const { data: clients } = await supabase
-    .from("clients")
-    .select("user_id, therapist_user_id, archived_at")
-    .in("therapist_user_id", therapistIds)
-    .eq("pipeline_status", "client")
-    .is("deleted_at", null);
+  const counts = await countActiveClientsByTherapist(supabase, therapistIds);
 
-  const clientUserIds = [...new Set((clients ?? []).map((c) => c.user_id))];
-  const { data: clientProfiles } =
-    clientUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("user_id, client_id, first_name, last_name, display_alias")
-          .in("user_id", clientUserIds)
-      : { data: [] as { user_id: string; client_id: string | null; first_name: string | null; last_name: string | null; display_alias: string | null }[] };
-
-  const clientProfileById = new Map(
-    (clientProfiles ?? []).map((p) => [p.user_id, p])
-  );
-
-  const otherByTherapist = new Map<string, Map<string, string[]>>();
-  await Promise.all(
-    therapistIds.map(async (tid) => {
-      const ids = (clients ?? [])
-        .filter((c) => c.therapist_user_id === tid)
-        .map((c) => c.user_id);
-      otherByTherapist.set(
-        tid,
-        await loadOtherTherapistsEverAssigned(supabase, ids, tid)
-      );
-    })
-  );
-
-  const cards: TeamTherapistCard[] = [];
-  for (const tp of therapists ?? []) {
-    const tName =
-      tp.display_alias?.trim() ||
-      resolvePersonLabel(tp.first_name, tp.last_name, null, null);
-    const mine = (clients ?? []).filter((c) => c.therapist_user_id === tp.user_id);
-    const others = otherByTherapist.get(tp.user_id) ?? new Map();
-    const list: TeamTherapistClient[] = [];
-    for (const c of mine) {
-      const cp = clientProfileById.get(c.user_id);
-      if (!cp?.client_id) continue;
-      const onPlaetze = isOnTherapiePlaetzeForTherapist(
-        tName,
-        cp.first_name,
-        cp.last_name,
-        cp.display_alias
-      );
-      const otherTherapists = others.get(c.user_id);
-      list.push({
-        userId: c.user_id,
-        clientId: cp.client_id,
-        name: resolvePersonLabel(
-          cp.first_name,
-          cp.last_name,
-          null,
-          cp.display_alias
-        ),
-        archived: Boolean(c.archived_at) || !onPlaetze,
-        onPlaetze,
-        otherTherapists:
-          otherTherapists && otherTherapists.length > 0
-            ? otherTherapists
-            : undefined,
-        href: `/admin/users/${cp.client_id.toLowerCase()}/info`,
-      });
-    }
-    list.sort((a, b) => a.name.localeCompare(b.name, "de"));
-    cards.push({
+  return (therapists ?? []).map((tp) => {
+    const name = therapistDisplayName(tp);
+    return {
       userId: tp.user_id,
-      name: tName,
-      status: "active",
-      clients: list,
-    });
-  }
-  return cards;
+      name,
+      status: "active" as const,
+      activeClientCount: counts.get(tp.user_id) ?? 0,
+      clientsHref: `/admin/clients?therapeut=${encodeURIComponent(name)}`,
+    };
+  });
 }
+
+/** @deprecated Use TeamTherapistSummary — kept for any leftover imports */
+export type TeamTherapistCard = TeamTherapistSummary & {
+  clients?: never;
+};
