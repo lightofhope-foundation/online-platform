@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { NavPressLink } from "@/components/ui/NavPressLink";
 import type { TherapistGroup } from "@/lib/staffClientsData";
 import { PIPELINE_STATUS_LABEL } from "@/lib/pipelineStatus";
 
@@ -26,9 +26,11 @@ function PersonCard({
 }) {
   const initial = name.trim().slice(0, 1).toUpperCase() || "?";
   return (
-    <Link
+    <NavPressLink
       href={href}
-      className="group flex flex-col rounded-2xl border border-white/12 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-4 transition hover:border-[#63eca9]/40 hover:bg-white/[0.06]"
+      className="group relative flex flex-col rounded-2xl border border-white/12 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-4 transition hover:border-[#63eca9]/40 hover:bg-white/[0.06]"
+      innerClassName="flex flex-col w-full"
+      spinnerClassName="absolute top-3 right-3"
     >
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#63eca9]/20 text-sm font-semibold text-[#63eca9]">
@@ -45,7 +47,7 @@ function PersonCard({
         </div>
       </div>
       <div className="mt-3 text-xs text-[#63eca9]/75">Akte →</div>
-    </Link>
+    </NavPressLink>
   );
 }
 
@@ -179,9 +181,11 @@ export function StaffPeopleGroupedList({
                     <ul className="border-t border-white/[0.05] bg-black/20">
                       {group.rows.map((row) => (
                         <li key={row.user_id}>
-                          <Link
+                          <NavPressLink
                             href={row.detail_href}
                             className="flex items-center justify-between gap-3 px-4 py-2.5 pl-11 transition hover:bg-[#63eca9]/08"
+                            innerClassName="flex w-full items-center justify-between gap-3"
+                            spinnerClassName="ml-2"
                           >
                             <div className="min-w-0">
                               <div className="truncate text-sm text-white">{row.name}</div>
@@ -191,7 +195,7 @@ export function StaffPeopleGroupedList({
                               </div>
                             </div>
                             <span className="shrink-0 text-xs text-[#63eca9]/80">Akte →</span>
-                          </Link>
+                          </NavPressLink>
                         </li>
                       ))}
                     </ul>

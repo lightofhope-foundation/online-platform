@@ -11,9 +11,21 @@ import {
   type ReactNode,
 } from "react";
 import { gsap } from "gsap";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { LOH_GLOW_RGB } from "@/lib/branding";
+import { NavSpinner } from "@/components/ui/NavSpinner";
 import "./MagicBento.css";
+
+function MagicBentoLinkPending() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span className="magic-bento-card__nav-pending" aria-busy>
+      <NavSpinner className="!h-5 !w-5 border-2" />
+      Laden …
+    </span>
+  );
+}
 
 const DEFAULT_PARTICLE_COUNT = 12;
 const DEFAULT_SPOTLIGHT_RADIUS = 400;
@@ -815,16 +827,27 @@ export function MagicBentoCard({
           clickEffect={clickEffect}
           enableMagnetism={enableMagnetism}
         >
-          <Link href={href} className="flex h-full w-full flex-col text-inherit no-underline">
+          <Link
+            href={href}
+            className="relative flex h-full w-full flex-col text-inherit no-underline"
+          >
             {inner}
+            <MagicBentoLinkPending />
           </Link>
         </ParticleCard>
       );
     }
 
     return (
-      <Link href={href} className={`${baseClassName} nav-press-link`.trim()} style={cardStyle}>
-        <span className="nav-press-link-inner flex h-full w-full flex-col">{inner}</span>
+      <Link
+        href={href}
+        className={`${baseClassName} nav-press-link relative`.trim()}
+        style={cardStyle}
+      >
+        <span className="nav-press-link-inner flex h-full w-full flex-col">
+          {inner}
+        </span>
+        <MagicBentoLinkPending />
       </Link>
     );
   }

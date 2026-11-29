@@ -5,6 +5,7 @@ import { ReactNode, useState } from "react";
 import { BackgroundLayersProvider } from "@/components/BackgroundLayersProvider";
 import { FontThemeProvider } from "@/components/FontThemeProvider";
 import { PlatformBackground } from "@/components/PlatformBackground";
+import { NavigationProgress } from "@/components/layout/NavigationProgress";
 import { UiShellProvider } from "@/components/UiShellProvider";
 import type { UiShellVersion } from "@/lib/uiShell";
 
@@ -22,6 +23,7 @@ export function Providers({
         <FontThemeProvider>
           <BackgroundLayersProvider>
             <PlatformBackground />
+            <NavigationProgress />
             {children}
           </BackgroundLayersProvider>
         </FontThemeProvider>
