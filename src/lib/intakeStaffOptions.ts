@@ -61,10 +61,22 @@ async function collectLabelsForRoles(
   return [...new Set(labels)];
 }
 
+let staffOptionsCache:
+  | { at: number; value: IntakeStaffNameOptions }
+  | null = null;
+const STAFF_OPTIONS_TTL_MS = 5 * 60 * 1000;
+
 /** Names for Klientenakte Daten-dropdowns (free-text intake fields). */
 export async function fetchIntakeStaffNameOptions(
   supabase: AdminClient
 ): Promise<IntakeStaffNameOptions> {
+  if (
+    staffOptionsCache &&
+    Date.now() - staffOptionsCache.at < STAFF_OPTIONS_TTL_MS
+  ) {
+    return staffOptionsCache.value;
+  }
+
   // EG: primary/extra erstgespraechler (Klaudija gets extra role) + setter_closer
   const [setters, closers, therapists] = await Promise.all([
     collectLabelsForRoles(supabase, ["setter", "setter_closer"]),
@@ -72,5 +84,7 @@ export async function fetchIntakeStaffNameOptions(
     collectLabelsForRoles(supabase, ["therapist"]),
   ]);
 
-  return { setters, closers, therapists };
+  const value = { setters, closers, therapists };
+  staffOptionsCache = { at: Date.now(), value };
+  return value;
 }

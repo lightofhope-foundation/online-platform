@@ -83,10 +83,11 @@ export async function fetchStaffPipelineRows(
     onlyErstgespraechlerUserId?: string | null;
   }
 ): Promise<StaffPersonRow[]> {
+  // Nur E-Mail-Pfad aus Intake — kein volles intake_data (Milanote-Blobs = Mega-Payload)
   let clientsQuery = supabase
     .from("clients")
     .select(
-      "user_id, therapist_user_id, erstgespraechler_user_id, pipeline_status, intake_data, created_at"
+      "user_id, therapist_user_id, erstgespraechler_user_id, pipeline_status, created_at, email:intake_data->>email"
     )
     .is("deleted_at", null)
     .in("pipeline_status", opts.pipelineStatuses);
@@ -107,17 +108,24 @@ export async function fetchStaffPipelineRows(
 
   const userIds = clients.map((c) => c.user_id);
   // Chunk .in() — large ID lists break PostgREST/URL limits → empty Teamlead lists
-  const profiles: ProfileRow[] = [];
   const CHUNK = 120;
+  const slices: string[][] = [];
   for (let i = 0; i < userIds.length; i += CHUNK) {
-    const slice = userIds.slice(i, i + CHUNK);
-    const { data } = await supabase
-      .from("profiles")
-      .select("user_id, client_id, first_name, last_name, display_alias, created_at")
-      .in("user_id", slice)
-      .eq("role", "client");
-    profiles.push(...((data ?? []) as ProfileRow[]));
+    slices.push(userIds.slice(i, i + CHUNK));
   }
+  const profileChunks = await Promise.all(
+    slices.map(async (slice) => {
+      const { data } = await supabase
+        .from("profiles")
+        .select(
+          "user_id, client_id, first_name, last_name, display_alias, created_at"
+        )
+        .in("user_id", slice)
+        .eq("role", "client");
+      return (data ?? []) as ProfileRow[];
+    })
+  );
+  const profiles = profileChunks.flat();
 
   const profileById = new Map<string, ProfileRow>(
     profiles.map((p) => [p.user_id, p])
@@ -136,14 +144,9 @@ export async function fetchStaffPipelineRows(
   for (const c of clients) {
     const p = profileById.get(c.user_id);
     if (!p?.client_id) continue;
-    const intake =
-      c.intake_data && typeof c.intake_data === "object" && !Array.isArray(c.intake_data)
-        ? (c.intake_data as Record<string, unknown>)
-        : {};
+    const emailRaw = (c as { email?: unknown }).email;
     const email =
-      typeof intake.email === "string" && intake.email.trim()
-        ? intake.email.trim()
-        : null;
+      typeof emailRaw === "string" && emailRaw.trim() ? emailRaw.trim() : null;
     const status = normalizePipelineStatus(c.pipeline_status);
     rows.push({
       user_id: c.user_id,

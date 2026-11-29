@@ -141,7 +141,7 @@ export async function loadAkteHistory(
       .eq("entity", "clients")
       .eq("entity_id", clientUserId)
       .order("created_at", { ascending: false })
-      .limit(300),
+      .limit(50),
     supabase
       .from("clients")
       .select("created_at")

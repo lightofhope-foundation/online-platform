@@ -55,9 +55,12 @@ export async function loadTherapistClientBoard(
   therapistUserId: string
 ): Promise<{ active: TherapistClientBoardItem[]; archived: TherapistClientBoardItem[] }> {
   // Softlaunch: only current Therapie-Plätze assignments (no historic clutter)
+  // Kein volles intake_data — nur on_hold-Flag (Listen-Payload sonst riesig)
   const { data: currentRows, error } = await supabase
     .from("clients")
-    .select("user_id, access_revoked, archived_at, therapist_user_id, intake_data")
+    .select(
+      "user_id, access_revoked, archived_at, therapist_user_id, on_hold:intake_data->on_hold"
+    )
     .eq("therapist_user_id", therapistUserId)
     .eq("pipeline_status", "client")
     .is("deleted_at", null);
@@ -69,19 +72,19 @@ export async function loadTherapistClientBoard(
 
   const clientById = new Map((currentRows ?? []).map((r) => [r.user_id, r]));
 
-  const [{ data: profiles }, { data: therapistProfile }, otherByClient] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("user_id, client_id, first_name, last_name, display_alias")
-        .in("user_id", allUserIds),
-      supabase
-        .from("profiles")
-        .select("first_name, display_alias")
-        .eq("user_id", therapistUserId)
-        .maybeSingle(),
-      loadOtherTherapistsEverAssigned(supabase, allUserIds, therapistUserId),
-    ]);
+  // Softlaunch: History-Lookup überspringen (nur aktuelle Plaetze zählen)
+  const [{ data: profiles }, { data: therapistProfile }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("user_id, client_id, first_name, last_name, display_alias")
+      .in("user_id", allUserIds),
+    supabase
+      .from("profiles")
+      .select("first_name, display_alias")
+      .eq("user_id", therapistUserId)
+      .maybeSingle(),
+  ]);
+  const otherByClient = new Map<string, string[]>();
 
   const therapistName =
     therapistProfile?.display_alias?.trim() ||
@@ -108,8 +111,8 @@ export async function loadTherapistClientBoard(
     if (!onPlaetze) continue;
 
     const completed = Boolean(row.archived_at);
-    const intake = parseIntake(row.intake_data as Parameters<typeof parseIntake>[0]);
-    const onHold = Boolean(intake.on_hold);
+    const onHoldRaw = (row as { on_hold?: unknown }).on_hold;
+    const onHold = onHoldRaw === true || onHoldRaw === "true";
     const inArchive = completed;
 
     const baseName = resolvePersonLabel(
