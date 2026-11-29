@@ -41,27 +41,16 @@ function profileLabel(p: ProfileRow, email?: string | null) {
 export async function fetchTherapistOptions(
   supabase: AdminClient
 ): Promise<TherapistOption[]> {
+  // Nur profiles — kein auth.admin.listUsers(1000) (war Haupt-TTFB auf Detailseiten)
   const { data: therapists } = await supabase
     .from("profiles")
     .select("user_id, first_name, last_name, display_alias")
     .eq("role", "therapist")
     .order("created_at", { ascending: true });
 
-  const therapistIds = (therapists ?? []).map((t) => t.user_id);
-  const emailById = new Map<string, string>();
-  if (therapistIds.length > 0) {
-    const { data: authUsersRes } = await supabase.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
-    for (const u of authUsersRes?.users ?? []) {
-      if (therapistIds.includes(u.id) && u.email) emailById.set(u.id, u.email);
-    }
-  }
-
   return (therapists ?? []).map((t) => ({
     user_id: t.user_id,
-    label: profileLabel(t as ProfileRow, emailById.get(t.user_id)),
+    label: profileLabel(t as ProfileRow),
   }));
 }
 

@@ -16,6 +16,8 @@ export type StaffPersonRow = {
   pipeline_status: PipelineStatus;
   created_at: string;
   detail_href: string;
+  /** Softlaunch EG-Filter ohne zweiten clients-Roundtrip */
+  hasNotionProvenance?: boolean;
 };
 
 export type TherapistGroup = {
@@ -83,11 +85,11 @@ export async function fetchStaffPipelineRows(
     onlyErstgespraechlerUserId?: string | null;
   }
 ): Promise<StaffPersonRow[]> {
-  // Nur E-Mail-Pfad aus Intake — kein volles intake_data (Milanote-Blobs = Mega-Payload)
+  // Schlanke JSON-Pfade — kein volles intake_data (Milanote-Blobs = Mega-Payload)
   let clientsQuery = supabase
     .from("clients")
     .select(
-      "user_id, therapist_user_id, erstgespraechler_user_id, pipeline_status, created_at, email:intake_data->>email"
+      "user_id, therapist_user_id, erstgespraechler_user_id, pipeline_status, created_at, email:intake_data->>email, notion_page_id:intake_data->>notion_page_id, source:intake_data->>source"
     )
     .is("deleted_at", null)
     .in("pipeline_status", opts.pipelineStatuses);
@@ -144,9 +146,19 @@ export async function fetchStaffPipelineRows(
   for (const c of clients) {
     const p = profileById.get(c.user_id);
     if (!p?.client_id) continue;
-    const emailRaw = (c as { email?: unknown }).email;
+    const row = c as {
+      email?: unknown;
+      notion_page_id?: unknown;
+      source?: unknown;
+    };
     const email =
-      typeof emailRaw === "string" && emailRaw.trim() ? emailRaw.trim() : null;
+      typeof row.email === "string" && row.email.trim() ? row.email.trim() : null;
+    const src = String(row.source ?? "");
+    const hasNotionProvenance =
+      (typeof row.notion_page_id === "string" &&
+        Boolean(row.notion_page_id.trim())) ||
+      src.includes("notion") ||
+      src.includes("rp");
     const status = normalizePipelineStatus(c.pipeline_status);
     rows.push({
       user_id: c.user_id,
@@ -165,6 +177,7 @@ export async function fetchStaffPipelineRows(
       pipeline_status: status,
       created_at: c.created_at ?? p.created_at,
       detail_href: detailHrefForArea(opts.area, p.client_id, status),
+      hasNotionProvenance,
     });
   }
 

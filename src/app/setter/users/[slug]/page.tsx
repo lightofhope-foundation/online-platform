@@ -9,10 +9,7 @@ import { AkteHistoryPanel } from "@/components/staff/AkteHistoryPanel";
 import { loadAkteHistory } from "@/lib/akteHistory";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
-import {
-  fetchClientTherapistMap,
-  fetchTherapistOptions,
-} from "@/lib/adminTherapistData";
+import { fetchTherapistOptions } from "@/lib/adminTherapistData";
 import {
   clientIdLookupVariants,
   isValidClientIdFormat,
@@ -56,38 +53,72 @@ export default async function SetterClientDetailPage({
 
   if (!profile?.client_id || profile.role !== "client") notFound();
 
-  const { data: authUser } = await supabase.auth.admin.getUserById(profile.user_id);
-  const [therapists, therapistMap, staffOptions] = await Promise.all([
+  const [
+    { data: authUser },
+    therapists,
+    staffOptions,
+    { data: clientRow },
+    { data: egProfiles },
+    { data: egExtras },
+    history,
+  ] = await Promise.all([
+    supabase.auth.admin.getUserById(profile.user_id),
     fetchTherapistOptions(supabase),
-    fetchClientTherapistMap(supabase),
     fetchIntakeStaffNameOptions(supabase),
-  ]);
-  const assigned = therapistMap.get(profile.user_id);
-
-  const { data: clientRow } = await supabase
-    .from("clients")
-    .select(
-      "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
-    )
-    .eq("user_id", profile.user_id)
-    .maybeSingle();
-
-  let resolvedTherapistLabel = assigned?.label ?? null;
-  if (!resolvedTherapistLabel && clientRow?.therapist_user_id) {
-    const { data: th } = await supabase
+    supabase
+      .from("clients")
+      .select(
+        "intake_data, access_revoked, therapist_user_id, pipeline_status, erstgespraechler_user_id, archived_at"
+      )
+      .eq("user_id", profile.user_id)
+      .maybeSingle(),
+    supabase
       .from("profiles")
-      .select("first_name, last_name, display_alias")
-      .eq("user_id", clientRow.therapist_user_id)
-      .maybeSingle();
-    if (th) {
-      resolvedTherapistLabel = resolvePersonLabel(
-        th.first_name,
-        th.last_name,
-        null,
-        th.display_alias
-      );
-    }
+      .select("user_id, first_name, last_name, display_alias, role")
+      .in("role", ["erstgespraechler", "setter_closer"]),
+    supabase
+      .from("profile_extra_roles")
+      .select("user_id, role")
+      .in("role", ["erstgespraechler", "setter_closer"]),
+    loadAkteHistory(getSupabaseAdminClient(), profile.user_id),
+  ]);
+
+  const staffIds = new Set<string>();
+  if (clientRow?.therapist_user_id) staffIds.add(clientRow.therapist_user_id);
+  if (clientRow?.erstgespraechler_user_id) {
+    staffIds.add(clientRow.erstgespraechler_user_id);
   }
+  const missingEgFromExtras = (egExtras ?? [])
+    .map((e) => e.user_id)
+    .filter((id) => !(egProfiles ?? []).some((p) => p.user_id === id));
+  for (const id of missingEgFromExtras) staffIds.add(id);
+
+  const { data: staffProfiles } =
+    staffIds.size > 0
+      ? await supabase
+          .from("profiles")
+          .select("user_id, first_name, last_name, display_alias")
+          .in("user_id", [...staffIds])
+      : { data: [] as Array<{
+          user_id: string;
+          first_name: string | null;
+          last_name: string | null;
+          display_alias: string | null;
+        }> };
+
+  const labelById = new Map(
+    (staffProfiles ?? []).map((p) => [
+      p.user_id,
+      resolvePersonLabel(p.first_name, p.last_name, null, p.display_alias),
+    ])
+  );
+
+  const resolvedTherapistLabel = clientRow?.therapist_user_id
+    ? labelById.get(clientRow.therapist_user_id) ?? null
+    : null;
+  const currentEgLabel = clientRow?.erstgespraechler_user_id
+    ? labelById.get(clientRow.erstgespraechler_user_id) ?? null
+    : null;
 
   const intake = hydrateIntakeForDisplay(parseIntake(clientRow?.intake_data), {
     authEmail: authUser.user?.email ?? null,
@@ -102,9 +133,7 @@ export default async function SetterClientDetailPage({
   );
 
   const pipelineStatus = normalizePipelineStatus(clientRow?.pipeline_status);
-  const alreadyAssigned = Boolean(
-    clientRow?.therapist_user_id ?? assigned?.therapist_user_id
-  );
+  const alreadyAssigned = Boolean(clientRow?.therapist_user_id);
 
   const isSetter =
     userHasPortalRole(roles, "setter") ||
@@ -125,16 +154,6 @@ export default async function SetterClientDetailPage({
     isSetter && canAssignTherapist(pipelineStatus);
   const showTherapistSection = showTherapistAssign || showTherapistAssignSetter;
 
-  // EG options
-  const { data: egProfiles } = await supabase
-    .from("profiles")
-    .select("user_id, first_name, last_name, display_alias, role")
-    .in("role", ["erstgespraechler", "setter_closer"]);
-  const { data: egExtras } = await supabase
-    .from("profile_extra_roles")
-    .select("user_id, role")
-    .in("role", ["erstgespraechler", "setter_closer"]);
-
   const egIds = new Set<string>();
   (egProfiles ?? []).forEach((p) => egIds.add(p.user_id));
   (egExtras ?? []).forEach((p) => egIds.add(p.user_id));
@@ -145,49 +164,9 @@ export default async function SetterClientDetailPage({
       user_id: id,
       label: p
         ? resolvePersonLabel(p.first_name, p.last_name, null, p.display_alias)
-        : id.slice(0, 8),
+        : labelById.get(id) ?? id.slice(0, 8),
     };
   });
-
-  // Load missing EG labels
-  const missing = egOptions.filter((o) => o.label === o.user_id.slice(0, 8));
-  if (missing.length > 0) {
-    const { data: more } = await supabase
-      .from("profiles")
-      .select("user_id, first_name, last_name, display_alias")
-      .in(
-        "user_id",
-        missing.map((m) => m.user_id)
-      );
-    for (const p of more ?? []) {
-      const opt = egOptions.find((o) => o.user_id === p.user_id);
-      if (opt) {
-        opt.label = resolvePersonLabel(
-          p.first_name,
-          p.last_name,
-          null,
-          p.display_alias
-        );
-      }
-    }
-  }
-
-  let currentEgLabel: string | null = null;
-  if (clientRow?.erstgespraechler_user_id) {
-    const { data: egP } = await supabase
-      .from("profiles")
-      .select("first_name, last_name, display_alias")
-      .eq("user_id", clientRow.erstgespraechler_user_id)
-      .maybeSingle();
-    if (egP) {
-      currentEgLabel = resolvePersonLabel(
-        egP.first_name,
-        egP.last_name,
-        null,
-        egP.display_alias
-      );
-    }
-  }
 
   const backHref = egView ? "/setter/eg" : "/setter/leads";
   const backLabel = egView ? "← Zugewiesene Leads" : "← Leads";
@@ -273,8 +252,8 @@ export default async function SetterClientDetailPage({
             </p>
             <SetterClientTherapistAssignment
               clientUserId={profile.user_id}
-              currentTherapistUserId={assigned?.therapist_user_id ?? null}
-              currentTherapistLabel={assigned?.label ?? null}
+              currentTherapistUserId={clientRow?.therapist_user_id ?? null}
+              currentTherapistLabel={resolvedTherapistLabel}
               therapists={therapists}
               redirectOnAssign={egView ? `/setter/eg${detailQuery}` : "/setter/clients"}
             />
@@ -284,9 +263,7 @@ export default async function SetterClientDetailPage({
 
       <section className="space-y-3 pt-4">
         <h2 className="text-lg font-medium text-white">Historie</h2>
-        <AkteHistoryPanel
-          entries={await loadAkteHistory(getSupabaseAdminClient(), profile.user_id)}
-        />
+        <AkteHistoryPanel entries={history} />
       </section>
     </div>
   );

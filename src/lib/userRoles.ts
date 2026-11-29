@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import type { UserRole } from "@/lib/profileRole";
 import { SOFT_RELEASE } from "@/lib/softRelease";
@@ -29,18 +30,18 @@ function normalizeRole(role: string | null | undefined): PortalRole | null {
   return null;
 }
 
-export async function getUserPortalRoles(userId: string): Promise<PortalRole[]> {
+/** Deduped per request (layout + page + API often call this 2–3×). */
+export const getUserPortalRoles = cache(async function getUserPortalRoles(
+  userId: string
+): Promise<PortalRole[]> {
   const supabase = getSupabaseAdminClient();
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const { data: extras } = await supabase
-    .from("profile_extra_roles")
-    .select("role")
-    .eq("user_id", userId);
+  const [{ data: profile }, { data: extras }] = await Promise.all([
+    supabase.from("profiles").select("role").eq("user_id", userId).maybeSingle(),
+    supabase
+      .from("profile_extra_roles")
+      .select("role")
+      .eq("user_id", userId),
+  ]);
 
   const roles = new Set<PortalRole>();
   const primary = normalizeRole(profile?.role);
@@ -57,7 +58,7 @@ export async function getUserPortalRoles(userId: string): Promise<PortalRole[]> 
   }
 
   return [...roles];
-}
+});
 
 export function userHasPortalRole(roles: PortalRole[], role: PortalRole): boolean {
   if (roles.includes(role)) return true;
