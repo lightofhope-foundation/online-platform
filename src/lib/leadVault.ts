@@ -62,6 +62,14 @@ export type CustomIntakeCard = {
   accent?: string;
 };
 
+/** Datei-Anhänge (Büroklammer) — getrennt vom Fließtext / Paste-Screenshots */
+export type AkteFileAttachment = {
+  id: string;
+  name: string;
+  url: string;
+  contentType?: string;
+};
+
 export type LeadIntakeView = {
   setter_name?: string;
   closer_name?: string;
@@ -86,6 +94,16 @@ export type LeadIntakeView = {
   /** Bark→Zapier→Notion Infotext (einmalig; nicht mit Probleme verdoppeln) */
   notion_infotext?: string;
   custom_cards?: CustomIntakeCard[];
+  /**
+   * Spalten-Layout der Akte-Karten (inkl. Built-ins).
+   * Indices 0|1|2 → Card-IDs (`daten`, `probleme`, `custom:…`).
+   */
+  card_layout?: [string[], string[], string[]];
+  /**
+   * Anhänge je Notizfeld (`free_notes`, `problems`, `custom:…`).
+   * Paste-Screenshots bleiben im HTML-Fließtext.
+   */
+  akte_files?: Record<string, AkteFileAttachment[]>;
 };
 
 const INTAKE_VIEW_KEYS: (keyof LeadIntakeView)[] = [
@@ -110,7 +128,76 @@ const INTAKE_VIEW_KEYS: (keyof LeadIntakeView)[] = [
   "free_notes",
   "notion_infotext",
   "custom_cards",
+  "card_layout",
+  "akte_files",
 ];
+
+export const DEFAULT_AKTE_CARD_LAYOUT: [string[], string[], string[]] = [
+  ["daten", "therapeut"],
+  ["probleme", "side_note"],
+  ["goals", "expectations", "value_set", "consequences"],
+];
+
+export function normalizeAkteCardLayout(
+  layout: LeadIntakeView["card_layout"] | undefined,
+  customCards: CustomIntakeCard[] | undefined
+): [string[], string[], string[]] {
+  const customs = customCards ?? [];
+  if (
+    layout &&
+    Array.isArray(layout) &&
+    layout.length === 3 &&
+    layout.every((col) => Array.isArray(col))
+  ) {
+    const known = new Set<string>([
+      "daten",
+      "therapeut",
+      "probleme",
+      "side_note",
+      "goals",
+      "expectations",
+      "value_set",
+      "consequences",
+      "notion_infotext",
+      ...customs.map((c) => `custom:${c.id}`),
+    ]);
+    const used = new Set<string>();
+    const next: [string[], string[], string[]] = [[], [], []];
+    for (let col = 0; col < 3; col++) {
+      for (const id of layout[col] ?? []) {
+        if (!known.has(id) || used.has(id)) continue;
+        next[col].push(id);
+        used.add(id);
+      }
+    }
+    for (const id of DEFAULT_AKTE_CARD_LAYOUT.flat()) {
+      if (!used.has(id) && known.has(id)) {
+        const home = DEFAULT_AKTE_CARD_LAYOUT.findIndex((c) => c.includes(id));
+        next[home >= 0 ? home : 0].push(id);
+        used.add(id);
+      }
+    }
+    for (const c of customs) {
+      const id = `custom:${c.id}`;
+      if (used.has(id)) continue;
+      const col = c.column === 1 || c.column === 2 ? c.column : 0;
+      next[col].push(id);
+      used.add(id);
+    }
+    return next;
+  }
+
+  const next: [string[], string[], string[]] = [
+    [...DEFAULT_AKTE_CARD_LAYOUT[0]],
+    [...DEFAULT_AKTE_CARD_LAYOUT[1]],
+    [...DEFAULT_AKTE_CARD_LAYOUT[2]],
+  ];
+  for (const c of customs) {
+    const col = c.column === 1 || c.column === 2 ? c.column : 0;
+    next[col].push(`custom:${c.id}`);
+  }
+  return next;
+}
 
 /** Nur bekannte Akte-Felder — verhindert Milanote-/Sync-Junk im RSC-Payload. */
 export function parseIntake(raw: Json | null | undefined): LeadIntakeView {

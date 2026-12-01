@@ -31,7 +31,7 @@ export async function adminSaveClientIntake(
     const { error } = await supabase
       .from("clients")
       .update({
-        intake_data: intake,
+        intake_data: { ...before, ...intake },
         updated_at: now,
       })
       .eq("user_id", resolved.userId);

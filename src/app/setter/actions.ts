@@ -462,6 +462,13 @@ export type ClientIntakeData = {
   free_notes?: string;
   value_set?: string;
   custom_cards?: CustomIntakeCard[];
+  card_layout?: [string[], string[], string[]];
+  on_hold?: boolean;
+  notion_infotext?: string;
+  akte_files?: Record<
+    string,
+    { id: string; name: string; url: string; contentType?: string }[]
+  >;
 };
 
 export async function setterSaveIntake(
@@ -497,11 +504,12 @@ export async function setterSaveIntake(
     const diffs = intakeFieldDiffs(before, intake as Record<string, unknown>);
 
     const now = new Date().toISOString();
+    const mergedIntake = { ...before, ...intake };
     if (existingClient) {
       const { error } = await supabase
         .from("clients")
         .update({
-          intake_data: intake,
+          intake_data: mergedIntake,
           updated_at: now,
         })
         .eq("user_id", clientUserId);
@@ -509,7 +517,7 @@ export async function setterSaveIntake(
     } else {
       const { error } = await supabase.from("clients").insert({
         user_id: clientUserId,
-        intake_data: intake,
+        intake_data: mergedIntake,
         pipeline_status: "lead",
         is_paid: false,
         access_revoked: false,
