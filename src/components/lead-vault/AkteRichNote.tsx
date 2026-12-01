@@ -84,15 +84,39 @@ const AkteImage = Image.extend({
       wrap.className = "akte-inline-image-wrap";
       wrap.contentEditable = "false";
 
+      let activeSrc =
+        typeof node.attrs.src === "string" ? node.attrs.src : "";
+      let loadGen = 0;
+
+      const markBroken = (broken: boolean) => {
+        if (broken) wrap.setAttribute("data-broken", "1");
+        else wrap.removeAttribute("data-broken");
+      };
+
       const img = document.createElement("img");
       img.className = "akte-inline-image";
       img.alt = typeof node.attrs.alt === "string" ? node.attrs.alt : "";
-      img.src = typeof node.attrs.src === "string" ? node.attrs.src : "";
-      img.loading = "lazy";
-      img.onerror = () => {
-        wrap.style.display = "none";
-        wrap.setAttribute("data-broken", "1");
+      // Sofort laden — lazy + Blob-Preview/NodeView verträgt sich schlecht
+      img.loading = "eager";
+
+      const applySrc = (src: string) => {
+        activeSrc = src;
+        const gen = ++loadGen;
+        markBroken(false);
+        img.onload = () => {
+          if (gen !== loadGen) return;
+          markBroken(false);
+        };
+        img.onerror = () => {
+          // Veralteter Error nach src-Wechsel (z. B. revokeObjectURL) ignorieren
+          if (gen !== loadGen) return;
+          // Blob-Preview während Upload nie ausblenden
+          if (activeSrc.startsWith("blob:")) return;
+          markBroken(true);
+        };
+        img.src = src;
       };
+      applySrc(activeSrc);
 
       const del = document.createElement("button");
       del.type = "button";
@@ -130,8 +154,13 @@ const AkteImage = Image.extend({
         dom: wrap,
         update: (updated) => {
           if (updated.type.name !== "image") return false;
-          img.src = typeof updated.attrs.src === "string" ? updated.attrs.src : "";
-          img.alt = typeof updated.attrs.alt === "string" ? updated.attrs.alt : "";
+          const nextSrc =
+            typeof updated.attrs.src === "string" ? updated.attrs.src : "";
+          img.alt =
+            typeof updated.attrs.alt === "string" ? updated.attrs.alt : "";
+          if (nextSrc !== activeSrc) {
+            applySrc(nextSrc);
+          }
           syncDeleteUi();
           return true;
         },
@@ -340,13 +369,14 @@ type AkteRichNoteProps = {
   clientId: string | null;
   clientName: string;
   attachments?: AkteFileAttachment[];
+  saving?: boolean;
   onChange: (html: string) => void;
   onAttachmentsChange?: (files: AkteFileAttachment[]) => void;
   /** Speichern von HTML + Anhänge (Checkbox-Bestätigung / explizit) */
   onPersist?: (payload: {
     html: string;
     files: AkteFileAttachment[];
-  }) => void;
+  }) => void | Promise<void>;
 };
 
 export function AkteRichNote({
@@ -357,6 +387,7 @@ export function AkteRichNote({
   clientId,
   clientName,
   attachments = [],
+  saving = false,
   onChange,
   onAttachmentsChange,
   onPersist,
@@ -370,11 +401,16 @@ export function AkteRichNote({
   const checkboxBaselineRef = useRef<string>("");
   const editorRef = useRef<Editor | null>(null);
   const editableRef = useRef(editable);
+  const editingRef = useRef(editing);
+  const clientIdRef = useRef(clientId);
+  const pasteUploadRef = useRef<(file: File) => Promise<void>>(async () => {});
   onChangeRef.current = onChange;
   onPersistRef.current = onPersist;
   onAttachmentsRef.current = onAttachmentsChange;
   attachmentsRef.current = attachments;
   editableRef.current = editable;
+  editingRef.current = editing;
+  clientIdRef.current = clientId;
 
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [uploadName, setUploadName] = useState<string | null>(null);
@@ -393,10 +429,13 @@ export function AkteRichNote({
 
   const editor = useEditor({
     extensions: [
+      // StarterKit ab v3 enthält underline + link — separat konfigurieren, sonst Duplicate-Warnung
       StarterKit.configure({
         heading: false,
         codeBlock: false,
         blockquote: false,
+        underline: false,
+        link: false,
       }),
       Underline,
       TaskList,
@@ -459,6 +498,32 @@ export function AkteRichNote({
     editorProps: {
       attributes: {
         class: "akte-prose min-h-[5.5rem] max-w-none outline-none",
+      },
+      handlePaste: (_view, event) => {
+        if (!editingRef.current || !clientIdRef.current) return false;
+        const data = event.clipboardData;
+        if (!data) return false;
+
+        let imageFile: File | null = null;
+        for (const item of data.items ?? []) {
+          if (item.type.startsWith("image/")) {
+            imageFile = item.getAsFile();
+            if (imageFile) break;
+          }
+        }
+        if (!imageFile) {
+          for (const file of Array.from(data.files ?? [])) {
+            if (file.type.startsWith("image/")) {
+              imageFile = file;
+              break;
+            }
+          }
+        }
+        if (!imageFile) return false;
+
+        event.preventDefault();
+        void pasteUploadRef.current(imageFile);
+        return true;
       },
     },
     onUpdate: ({ editor: ed }) => {
@@ -599,23 +664,33 @@ export function AkteRichNote({
         const inserted = editor
           .chain()
           .focus()
-          .setImage({ src: previewUrl, alt: "Screenshot" })
+          .insertContent({
+            type: "image",
+            attrs: { src: previewUrl, alt: "Screenshot" },
+          })
           .run();
         if (!inserted) {
-          editor.commands.insertContentAt(
-            editor.state.doc.content.size,
-            `<p></p><img src="${previewUrl}" alt="Screenshot" class="akte-inline-image"><p></p>`
-          );
+          editor
+            .chain()
+            .focus()
+            .setImage({ src: previewUrl, alt: "Screenshot" })
+            .run();
         }
         emitHtml();
 
         const publicUrl = await prepareUpload(file);
         const ok = replaceImageSrc(previewUrl, publicUrl);
         if (!ok) {
-          editor.chain().focus().setImage({ src: publicUrl, alt: "Screenshot" }).run();
+          editor
+            .chain()
+            .focus()
+            .setImage({ src: publicUrl, alt: "Screenshot" })
+            .run();
         }
-        URL.revokeObjectURL(previewUrl);
+        // Erst nach NodeView-src-Wechsel revoken — sonst onerror → data-broken
+        const toRevoke = previewUrl;
         previewUrl = null;
+        queueMicrotask(() => URL.revokeObjectURL(toRevoke));
         emitHtml();
         setUploadPct(100);
       } catch (e) {
@@ -644,6 +719,8 @@ export function AkteRichNote({
     },
     [clientId, editor, emitHtml, prepareUpload, replaceImageSrc]
   );
+
+  pasteUploadRef.current = uploadPasteImage;
 
   /** Büroklammer → Anhangsliste (nie kaputtes img im Text) */
   const uploadAttachment = useCallback(
@@ -682,34 +759,11 @@ export function AkteRichNote({
     [clientId, prepareUpload, setFiles]
   );
 
-  // Paste images → Fließtext
-  useEffect(() => {
-    if (!editor) return;
-    const onPaste = (event: ClipboardEvent) => {
-      if (!editor.isEditable || !clientId) return;
-      const items = event.clipboardData?.items;
-      if (!items) return;
-      for (const item of items) {
-        if (item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (file) {
-            event.preventDefault();
-            void uploadPasteImage(file);
-            return;
-          }
-        }
-      }
-    };
-    const dom = editor.view.dom;
-    dom.addEventListener("paste", onPaste);
-    return () => dom.removeEventListener("paste", onPaste);
-  }, [editor, clientId, uploadPasteImage]);
-
-  const saveCheckboxChanges = () => {
+  const saveCheckboxChanges = async () => {
     if (!editor) return;
     const html = editor.getHTML();
     onChangeRef.current(html);
-    onPersistRef.current?.({ html, files: localFiles });
+    await onPersistRef.current?.({ html, files: localFiles });
     checkboxBaselineRef.current = html;
     setCheckboxDirty(false);
   };
@@ -740,19 +794,34 @@ export function AkteRichNote({
         aria-live="polite"
       >
         <span className="text-xs text-amber-50">
-          Checkbox geändert — noch nicht gespeichert
+          {saving
+            ? "Speichert …"
+            : "Checkbox geändert — noch nicht gespeichert"}
         </span>
         <button
           type="button"
-          onClick={saveCheckboxChanges}
-          className="rounded-full bg-[#63eca9] px-3 py-1.5 text-xs font-semibold text-black"
+          onClick={() => void saveCheckboxChanges()}
+          disabled={saving}
+          aria-busy={saving}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#63eca9] px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-70"
         >
-          Änderung speichern
+          {saving ? (
+            <>
+              <span
+                className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-black/30 border-t-black"
+                aria-hidden
+              />
+              Speichert…
+            </>
+          ) : (
+            "Änderung speichern"
+          )}
         </button>
         <button
           type="button"
           onClick={discardCheckboxChanges}
-          className="rounded-full border border-white/20 px-3 py-1.5 text-xs text-white/75 hover:bg-white/5"
+          disabled={saving}
+          className="rounded-full border border-white/20 px-3 py-1.5 text-xs text-white/75 hover:bg-white/5 disabled:opacity-50"
         >
           Verwerfen
         </button>

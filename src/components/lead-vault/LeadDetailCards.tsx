@@ -5,7 +5,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  useTransition,
   type ReactNode,
 } from "react";
 import {
@@ -113,6 +112,16 @@ function FloppyIcon({ size = 16 }: { size?: number }) {
       <path d="M5 1.5v4h6v-4" stroke="currentColor" strokeWidth="1.2" />
       <path d="M4.5 10.5h7V14.5h-7z" stroke="currentColor" strokeWidth="1.2" />
     </svg>
+  );
+}
+
+function SaveSpinner({ size = 15 }: { size?: number }) {
+  return (
+    <span
+      className="inline-block animate-spin rounded-full border-2 border-current border-t-transparent"
+      style={{ width: size, height: size }}
+      aria-hidden
+    />
   );
 }
 
@@ -290,7 +299,7 @@ export function LeadDetailCards({
   const [editing, setEditing] = useState<CardKey | null>(null);
   const [draft, setDraft] = useState<LeadIntakeView>(initial);
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
   const [addFieldOpen, setAddFieldOpen] = useState<ColumnIndex | null>(null);
   const [newFieldTitle, setNewFieldTitle] = useState("");
   const [newFieldAccent, setNewFieldAccent] = useState(ACCENT_CHOICES[0].className);
@@ -323,9 +332,11 @@ export function LeadDetailCards({
   }, [editable, staffOptionsProp]);
 
   const persist = useCallback(
-    (next: LeadIntakeView, closeEdit = true) => {
+    async (next: LeadIntakeView, closeEdit = true) => {
       if (!clientId || !editable) return;
-      startTransition(async () => {
+      setSaving(true);
+      setMessage("Speichert …");
+      try {
         const payload = next as ClientIntakeData;
         const result =
           saveVia === "setter"
@@ -337,10 +348,17 @@ export function LeadDetailCards({
           setData(next);
           if (closeEdit) setEditing(null);
           setMessage("Gespeichert.");
+          window.setTimeout(() => {
+            setMessage((m) => (m === "Gespeichert." ? null : m));
+          }, 2500);
         } else {
           setMessage(result.error);
         }
-      });
+      } catch (e) {
+        setMessage(e instanceof Error ? e.message : "Speichern fehlgeschlagen");
+      } finally {
+        setSaving(false);
+      }
     },
     [clientId, editable, saveVia]
   );
@@ -445,24 +463,32 @@ export function LeadDetailCards({
     if (!editable) return null;
     if (editing === key) {
       return (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={cancelEdit}
-            disabled={pending}
-            className="rounded-lg px-2 py-1 text-xs text-white/45 hover:bg-white/5 hover:text-white/80"
+            disabled={saving}
+            className="rounded-lg px-2 py-1 text-xs text-white/45 hover:bg-white/5 hover:text-white/80 disabled:opacity-50"
           >
             Abbrechen
           </button>
           <button
             type="button"
             onClick={save}
-            disabled={pending}
-            title="Speichern"
-            aria-label="Speichern"
-            className="rounded-lg border border-[#63eca9]/35 bg-[#63eca9]/15 p-1.5 text-[#63eca9] hover:bg-[#63eca9]/25 disabled:opacity-50"
+            disabled={saving}
+            title={saving ? "Speichert …" : "Speichern"}
+            aria-label={saving ? "Speichert …" : "Speichern"}
+            aria-busy={saving}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#63eca9]/35 bg-[#63eca9]/15 px-2 py-1.5 text-xs font-medium text-[#63eca9] hover:bg-[#63eca9]/25 disabled:opacity-70"
           >
-            <FloppyIcon size={15} />
+            {saving ? (
+              <>
+                <SaveSpinner size={14} />
+                Speichert…
+              </>
+            ) : (
+              <FloppyIcon size={15} />
+            )}
           </button>
         </div>
       );
@@ -510,7 +536,7 @@ export function LeadDetailCards({
     };
     setData(next);
     setDraft(next);
-    persist(next, false);
+    return persist(next, false);
   };
 
   const renderCardBody = (cardId: string) => {
@@ -666,6 +692,7 @@ export function LeadDetailCards({
           clientId={clientId}
           clientName={name}
           attachments={data.akte_files?.[fileKey] ?? []}
+          saving={saving}
           onChange={(html) => patchNoteField("value_set", html)}
           onAttachmentsChange={(files) => patchNoteFiles(fileKey, files)}
           onPersist={({ html, files }) =>
@@ -722,6 +749,7 @@ export function LeadDetailCards({
           clientId={clientId}
           clientName={name}
           attachments={data.akte_files?.[fileKey] ?? []}
+          saving={saving}
           onChange={(html) => {
             const cards = (data.custom_cards ?? []).map((c) =>
               c.id === cid ? { ...c, body: html } : c
@@ -745,7 +773,7 @@ export function LeadDetailCards({
             };
             setData(next);
             setDraft(next);
-            persist(next, false);
+            return persist(next, false);
           }}
         />
       );
@@ -792,6 +820,7 @@ export function LeadDetailCards({
         clientName={name}
         placeholder={meta.placeholder}
         attachments={source.akte_files?.[fileKey] ?? []}
+        saving={saving}
         onChange={(html) => patchNoteField(meta.field, html)}
         onAttachmentsChange={(files) => patchNoteFiles(fileKey, files)}
         onPersist={({ html, files }) =>
@@ -1092,7 +1121,7 @@ export function LeadDetailCards({
               </button>
               <button
                 type="button"
-                disabled={!newFieldTitle.trim() || pending}
+                disabled={!newFieldTitle.trim() || saving}
                 onClick={confirmAddField}
                 className="rounded-full bg-[#63eca9] px-4 py-2 text-sm font-medium text-black disabled:opacity-50"
               >
@@ -1129,12 +1158,26 @@ export function LeadDetailCards({
             </p>
           ) : null}
           {message ? (
-            <p className="mt-2 text-xs text-[#63eca9]/90">{message}</p>
+            <p
+              className={`mt-2 inline-flex items-center gap-1.5 text-xs ${
+                message.startsWith("Speichert")
+                  ? "text-white/70"
+                  : message === "Gespeichert."
+                    ? "text-[#63eca9]/90"
+                    : "text-red-300/90"
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              {saving ? <SaveSpinner size={12} /> : null}
+              {message}
+            </p>
           ) : null}
         </div>
       ) : null}
 
       <DndContext
+        id={`akte-cards-${clientId ?? "new"}`}
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={onDragStart}
@@ -1154,6 +1197,27 @@ export function LeadDetailCards({
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {saving || message ? (
+        <div
+          className="pointer-events-none fixed bottom-5 left-1/2 z-[80] -translate-x-1/2"
+          role="status"
+          aria-live="polite"
+        >
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-2xl backdrop-blur-md ${
+              saving
+                ? "border-white/15 bg-[#12151c]/95 text-white/85"
+                : message === "Gespeichert."
+                  ? "border-[#63eca9]/35 bg-[#0f1a14]/95 text-[#63eca9]"
+                  : "border-red-400/35 bg-[#1a1010]/95 text-red-200"
+            }`}
+          >
+            {saving ? <SaveSpinner size={14} /> : null}
+            {message ?? "Speichert …"}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
