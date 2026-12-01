@@ -956,7 +956,7 @@ export function LeadDetailCards({
     }
     if (fromCol === null || toCol === null) return;
 
-    let next: Layout = [[...layout[0]], [...layout[1]], [...layout[2]]];
+    const next: Layout = [[...layout[0]], [...layout[1]], [...layout[2]]];
     if (fromCol === toCol) {
       const oldIndex = next[fromCol].indexOf(activeCardId);
       const newIndex =
