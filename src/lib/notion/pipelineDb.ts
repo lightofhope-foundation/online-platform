@@ -1,10 +1,30 @@
 /**
- * Notion Arbeits-Pipeline (= „Pipeline in der aktuell gearbeitet wird“).
- * Read-only mapping helpers. Sync writes only into Supabase mirror.
+ * Notion Lead-Quellen → LOH Mirror (read-only).
+ * Softlaunch: aktive Setter-DBs mit RP-Checkbox (nicht Quartals-Archive).
  */
 
+/** @deprecated Prefer NOTION_RP_SOURCE_DATABASES — kept for older imports. */
 export const NOTION_PIPELINE_DATABASE_ID =
   "5d695061-a44b-4245-9095-7f80ddabb943";
+
+/** Active Notion DBs that create LOH leads when RP is paid. */
+export const NOTION_RP_SOURCE_DATABASES: {
+  id: string;
+  label: string;
+}[] = [
+  {
+    id: "5d695061-a44b-4245-9095-7f80ddabb943",
+    label: "Pipeline in der aktuell gearbeitet wird",
+  },
+  {
+    id: "9a58dde6-efe8-83a7-9214-0194ded21d97",
+    label: "Google Ads",
+  },
+  {
+    id: "3208dde6-efe8-805f-8370-c2f7ba664f2e",
+    label: "Meta",
+  },
+];
 
 export const NOTION_VERSION = "2022-06-28";
 
@@ -240,6 +260,16 @@ function dedupeBarkInfotext(raw: string | null): string | null {
   return text;
 }
 
+/** RP bezahlt = Checkbox RP ODER Select „RP.“ Yes/Ja/bezahlt. */
+export function isNotionRpPaid(
+  rp: boolean | null | undefined,
+  rpSelect: string | null | undefined
+): boolean {
+  if (rp === true) return true;
+  const s = (rpSelect ?? "").trim();
+  return /^(yes|ja|bezahlt)$/i.test(s);
+}
+
 export function mapNotionPageToContact(page: {
   id: string;
   url?: string;
@@ -252,6 +282,28 @@ export function mapNotionPageToContact(page: {
   const therapieartProp = props.Therapieart;
   const infotextProp = props.Infotext;
   const creditsProp = props.Credits;
+  const rpCheckbox =
+    props.RP?.type === "checkbox" ? Boolean(props.RP.checkbox) : null;
+  const rpSelect =
+    props["RP."]?.type === "select" ? props["RP."].select?.name ?? null : null;
+
+  // Google Ads / Meta often use Fragebogen-Selects instead of Infotext
+  const fragebogenBits = [
+    props.Erhoffe?.type === "select" ? props.Erhoffe.select?.name : null,
+    props.Belastung?.type === "select" ? props.Belastung.select?.name : null,
+    props.Veraenderung?.type === "select"
+      ? props.Veraenderung.select?.name
+      : null,
+    props.Offenheit?.type === "select" ? props.Offenheit.select?.name : null,
+    props.Beschreibung?.type === "rich_text"
+      ? plainText(props.Beschreibung.rich_text)
+      : null,
+  ].filter((x): x is string => Boolean(x?.trim()));
+
+  const infotextFromProp =
+    infotextProp?.type === "rich_text"
+      ? dedupeBarkInfotext(plainText(infotextProp.rich_text) || null)
+      : null;
 
   return {
     notion_page_id: page.id,
@@ -265,9 +317,9 @@ export function mapNotionPageToContact(page: {
       props.Therapeut?.type === "select"
         ? props.Therapeut.select?.name ?? null
         : null,
-    rp: props.RP?.type === "checkbox" ? Boolean(props.RP.checkbox) : null,
-    rp_select:
-      props["RP."]?.type === "select" ? props["RP."].select?.name ?? null : null,
+    // Mirror: effective paid also when only Select „RP.“ = Yes
+    rp: isNotionRpPaid(rpCheckbox, rpSelect) ? true : rpCheckbox,
+    rp_select: rpSelect,
     terminated_at:
       props.Terminiert?.type === "date"
         ? props.Terminiert.date?.start ?? null
@@ -277,7 +329,9 @@ export function mapNotionPageToContact(page: {
     phone:
       props.Telefon?.type === "phone_number"
         ? props.Telefon.phone_number?.trim() || null
-        : null,
+        : props.phone_number?.type === "phone_number"
+          ? props.phone_number.phone_number?.trim() || null
+          : null,
     therapieart:
       therapieartProp?.type === "rich_text"
         ? plainText(therapieartProp.rich_text) || null
@@ -285,9 +339,8 @@ export function mapNotionPageToContact(page: {
           ? therapieartProp.select?.name ?? null
           : null,
     infotext:
-      infotextProp?.type === "rich_text"
-        ? dedupeBarkInfotext(plainText(infotextProp.rich_text) || null)
-        : null,
+      infotextFromProp ||
+      (fragebogenBits.length ? fragebogenBits.join("\n") : null),
     credits:
       creditsProp?.type === "number" && creditsProp.number != null
         ? Number(creditsProp.number)

@@ -13,10 +13,13 @@ import {
   trimmedSegmentD,
 } from "@/lib/therapyPathLayout";
 import { SessionPathBackgroundEditor } from "./SessionPathBackgroundEditor";
+import {
+  hexToRgba,
+  resolveSpecialAccent,
+  type SpecialKind,
+} from "@/lib/specialSessionUi";
 
 const PATH_INACTIVE_STROKE = "rgba(255,255,255,0.3)";
-const SPECIAL_RED = "#f87171";
-const SPECIAL_GLOW = "rgba(248,113,113,0.4)";
 const ACTIVE_GREEN = "#63eca9";
 const ACTIVE_GREEN_GLOW = "rgba(99,236,169,0.4)";
 
@@ -37,11 +40,16 @@ type SessionPathBubblesProps = {
   clientView?: boolean;
   therapistName?: string;
   canAddSpecial?: boolean;
-  onAddSpecial?: (afterPathOrder: number) => void | Promise<void>;
+  onAddSpecial?: (
+    afterPathOrder: number,
+    kind: SpecialKind
+  ) => void | Promise<void>;
   highlightSessionId?: string | null;
   pathChrome?: SessionPathChrome | null;
   /** Extra bottom margin + footer line (Admin Sitzungsakte) */
   adminLayout?: boolean;
+  /** Parent-driven loading while special session is created */
+  insertingSpecial?: boolean;
 };
 
 export function SessionPathBubbles({
@@ -55,17 +63,27 @@ export function SessionPathBubbles({
   highlightSessionId,
   pathChrome,
   adminLayout,
+  insertingSpecial = false,
 }: SessionPathBubblesProps) {
   const [hoveredSegment, setHoveredSegment] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
+  const [kindPicker, setKindPicker] = useState<number | null>(null);
 
   const { nodes, points, segments, viewBox } = buildPathLayout(sessions);
   const nodeCount = nodes.length;
+  const busy = pending || insertingSpecial;
 
-  const handleAddSpecial = (afterPathOrder: number) => {
-    if (!onAddSpecial || pending) return;
+  const openKindPicker = (afterPathOrder: number) => {
+    if (!onAddSpecial || busy) return;
+    setKindPicker(afterPathOrder);
+  };
+
+  const confirmKind = (kind: SpecialKind) => {
+    if (!onAddSpecial || kindPicker == null || busy) return;
+    const after = kindPicker;
+    setKindPicker(null);
     startTransition(async () => {
-      await onAddSpecial(afterPathOrder);
+      await onAddSpecial(after, kind);
     });
   };
 
@@ -175,14 +193,23 @@ export function SessionPathBubbles({
 
             if (!fromReleased || !toReleased) return null;
 
-            const useRed = fromSpecial || toSpecial;
+            const specialSession = fromSpecial
+              ? fromSession
+              : toSpecial
+                ? toSession
+                : null;
+            const accent = specialSession
+              ? resolveSpecialAccent(specialSession) ?? "#f87171"
+              : null;
             const segmentD = isArcSegment(d)
               ? d
               : trimmedSegmentD(fromIndex, toIndex, nodeCount);
             if (!segmentD) return null;
 
-            const strokeOuter = useRed ? SPECIAL_GLOW : ACTIVE_GREEN_GLOW;
-            const strokeInner = useRed ? SPECIAL_RED : ACTIVE_GREEN;
+            const strokeOuter = accent
+              ? hexToRgba(accent, 0.4)
+              : ACTIVE_GREEN_GLOW;
+            const strokeInner = accent ?? ACTIVE_GREEN;
 
             return (
               <g
@@ -224,7 +251,7 @@ export function SessionPathBubbles({
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredSegment(idx)}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => handleAddSpecial(segment.afterPathOrder)}
+                onClick={() => openKindPicker(segment.afterPathOrder)}
               />
             ))}
 
@@ -234,6 +261,7 @@ export function SessionPathBubbles({
             const locked = clientView && !released;
             const selected = selectedSessionId === session.id;
             const isSpecial = session.is_special;
+            const accent = resolveSpecialAccent(session) ?? "#f87171";
             const isEntering = highlightSessionId === session.id;
             const title = formatTherapySessionLabel(
               session.session_number,
@@ -252,40 +280,40 @@ export function SessionPathBubbles({
               ? "rgba(36, 42, 40, 0.96)"
               : selected
                 ? isSpecial
-                  ? "rgba(92, 44, 44, 0.96)"
+                  ? hexToRgba(accent, 0.55)
                   : "rgba(58, 98, 76, 0.96)"
                 : released
                   ? isSpecial
-                    ? "rgba(82, 38, 38, 0.96)"
+                    ? hexToRgba(accent, 0.45)
                     : "rgba(54, 92, 72, 0.96)"
                   : isSpecial
-                    ? "rgba(52, 32, 32, 0.96)"
+                    ? hexToRgba(accent, 0.28)
                     : "rgba(40, 46, 44, 0.96)";
 
             const stroke = locked
               ? "rgba(255,255,255,0.22)"
               : selected
                 ? isSpecial
-                  ? "rgba(248,113,113,0.95)"
+                  ? accent
                   : "rgba(99,236,169,0.9)"
                 : released
                   ? isSpecial
-                    ? "rgba(248,113,113,0.95)"
+                    ? accent
                     : "rgba(99,236,169,0.95)"
                   : isSpecial
-                    ? "rgba(248,113,113,0.55)"
+                    ? hexToRgba(accent, 0.65)
                     : "rgba(255,255,255,0.32)";
 
             const textFill = locked
               ? "rgba(255,255,255,0.42)"
               : released && !selected
                 ? isSpecial
-                  ? "#ffd0d0"
+                  ? accent
                   : "#b8ffd9"
                 : "#f8fffc";
 
             const glowHalo = isSpecial
-              ? "rgba(248,113,113,0.22)"
+              ? hexToRgba(accent, 0.28)
               : "rgba(99,236,169,0.22)";
 
             return (
@@ -357,7 +385,7 @@ export function SessionPathBubbles({
                     cx={BUBBLE_R * 0.72}
                     cy={-BUBBLE_R * 0.72}
                     r={0.8}
-                    fill={isSpecial ? SPECIAL_RED : "#63eca9"}
+                    fill={isSpecial ? accent : "#63eca9"}
                     stroke="#2a3834"
                     strokeWidth="0.18"
                   />
@@ -373,12 +401,12 @@ export function SessionPathBubbles({
                 key={`insert-${segment.fromIndex}-${segment.toIndex}`}
                 className="session-path-add-special cursor-pointer"
                 transform={`translate(${segment.mid.x} ${segment.mid.y})`}
-                opacity={hoveredSegment === idx ? 1 : 0.4}
+                opacity={busy ? 0.25 : hoveredSegment === idx ? 1 : 0.4}
                 onMouseEnter={() => setHoveredSegment(idx)}
                 onMouseLeave={() => setHoveredSegment(null)}
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleAddSpecial(segment.afterPathOrder);
+                  openKindPicker(segment.afterPathOrder);
                 }}
               >
                 <circle r={2.4} fill="transparent" />
@@ -413,14 +441,73 @@ export function SessionPathBubbles({
             ))}
         </svg>
 
+        {busy ? (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#12151c]/95 px-4 py-2 text-sm text-white/85 shadow-xl">
+              <span
+                className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/25 border-t-[#63eca9]"
+                aria-hidden
+              />
+              Sitzung wird eingefügt …
+            </div>
+          </div>
+        ) : null}
+
+        {kindPicker != null ? (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-4">
+            <div
+              className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#14161c] p-4 shadow-2xl"
+              role="dialog"
+              aria-modal
+              aria-label="Sitzungstyp wählen"
+            >
+              <p className="text-sm font-medium text-white">
+                Welche Sitzung einfügen?
+              </p>
+              <p className="mt-1 text-xs text-white/45">
+                Farbe kannst du danach bei der Freigabe anpassen.
+              </p>
+              <div className="mt-4 grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => confirmKind("notsitzung")}
+                  className="rounded-xl border border-red-400/40 bg-red-500/15 px-4 py-3 text-left text-sm font-medium text-red-200 hover:bg-red-500/25"
+                >
+                  Notsitzung
+                  <span className="mt-0.5 block text-xs font-normal text-red-200/70">
+                    Akuter Bedarf · Standardfarbe Koralle
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => confirmKind("sondersitzung")}
+                  className="rounded-xl border border-violet-400/40 bg-violet-500/15 px-4 py-3 text-left text-sm font-medium text-violet-100 hover:bg-violet-500/25"
+                >
+                  Sondersitzung
+                  <span className="mt-0.5 block text-xs font-normal text-violet-100/70">
+                    Extra-Termin · Standardfarbe Violett
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKindPicker(null)}
+                  className="rounded-xl border border-white/12 px-4 py-2 text-sm text-white/55 hover:bg-white/5"
+                >
+                  Abbrechen
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         {clientView ? (
           <p className="mt-3 text-center text-xs text-white/45">
-            Grüne Verbindungen und Bubbles = freigegebene Sitzungen. Rote = Notsitzungen.
+            Grün = freigegeben. Farbige Bubbles = Not- oder Sondersitzungen.
           </p>
         ) : canAddSpecial ? (
           <p className="mt-3 text-center text-xs text-white/45">
             Über eine Verbindungslinie hovern und <span className="text-red-300">+</span>{" "}
-            klicken, um eine Notsitzung einzufügen.
+            klicken → Notsitzung oder Sondersitzung wählen.
           </p>
         ) : adminLayout ? (
           <p className="mt-3 text-center text-xs text-white/45">

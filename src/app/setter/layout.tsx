@@ -34,9 +34,13 @@ export default async function SetterLayout({ children }: { children: ReactNode }
     if (!allowed) redirect("/");
   }
 
+  // Softlaunch: Pipeline-UI ist aus, RP→Lead-Sync muss trotzdem laufen
+  // (EG/Admin/TL öffnen /setter/leads). Leadboard-Flag steuert nur die UI.
   const bgSync =
-    SOFT_RELEASE.notionLeadboard &&
-    (hasSetter || isAdminOrTl || userHasSalesAccess(roles));
+    isEg ||
+    isAdminOrTl ||
+    (SOFT_RELEASE.notionLeadboard &&
+      (hasSetter || userHasSalesAccess(roles)));
 
   return (
     <AppShell contentWidth="wide">

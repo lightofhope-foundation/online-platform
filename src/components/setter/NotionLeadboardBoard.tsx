@@ -168,7 +168,8 @@ export function NotionLeadboardBoard({
       if (setterFilter !== "all" && lead.setter !== setterFilter) return false;
       if (egFilter !== "all" && lead.eg !== egFilter) return false;
       if (rpFilter === "yes") {
-        const ok = lead.rp === true || /yes|ja|bezahlt/i.test(lead.rpSelect ?? "");
+        const ok =
+          lead.rp === true || /^(yes|ja|bezahlt)$/i.test((lead.rpSelect ?? "").trim());
         if (!ok) return false;
       }
       if (rpFilter === "no") {

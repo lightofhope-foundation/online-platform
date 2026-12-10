@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   adminAddSessionNote,
+  adminDeleteSessionNote,
   adminDeleteSpecialSession,
   adminInsertSpecialSession,
   adminSetSessionReleased,
@@ -12,6 +13,7 @@ import {
   clientAddSessionNote,
   clientToggleNoteReaction,
   therapistAddSessionNote,
+  therapistDeleteSessionNote,
   therapistDeleteSpecialSession,
   therapistInsertSpecialSession,
   therapistSetSessionReleased,
@@ -20,17 +22,33 @@ import {
   therapistUpdateSessionNote,
 } from "@/app/actions/therapySessions";
 import { SessionNotesPanel } from "@/components/therapy/SessionNotesPanel";
+import { SessionsBoardView } from "@/components/therapy/SessionsBoardView";
 import type { TherapySessionWithNotes } from "@/lib/therapySessions";
 import { formatTherapySessionLabel } from "@/lib/therapySessions";
-import { sortSessionsOnPath } from "@/lib/therapyPathLayout";
+import { bubbleLabel, sortSessionsOnPath } from "@/lib/therapyPathLayout";
 import { isoToBerlinDatetimeLocal } from "@/lib/berlinDatetime";
 import { formatGermanDateTime } from "@/lib/clientId";
 import { CalendarIcon } from "@/components/icons/Icons";
+import {
+  PATH_MARK_OPTIONS,
+  SPECIAL_ACCENT_PRESETS,
+  defaultPathMarkForKind,
+  defaultTopicForKind,
+  resolvePathMark,
+  resolveSpecialAccent,
+  resolveSpecialKind,
+  type SpecialKind,
+} from "@/lib/specialSessionUi";
 import { AdminSessionPathFrame } from "./AdminSessionPathFrame";
 import { SessionPathBubbles, type SessionPathChrome } from "./SessionPathBubbles";
 import { SessionRecordingPanel } from "./SessionRecordingPanel";
 import { SessionRecordingQuickAccess } from "./SessionRecordingQuickAccess";
 import { SessionReleaseSwitch } from "./SessionReleaseSwitch";
+import { DarkMenuSelect } from "@/components/ui/DarkMenuSelect";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
+
+type SessionsViewMode = "focus" | "board";
+const VIEW_STORAGE_KEY = "loh-sessions-view";
 
 export type TherapySessionsMode = "therapist" | "admin" | "client";
 
@@ -113,13 +131,27 @@ export function TherapySessionsWorkspace({
     if (mode === "therapist") {
       return (
         sessionId: string,
-        data: { topic?: string; scheduledAtLocal?: string; meetingUrl?: string }
+        data: {
+          topic?: string;
+          scheduledAtLocal?: string;
+          meetingUrl?: string;
+          specialKind?: SpecialKind | null;
+          accentColor?: string | null;
+          pathMark?: string | null;
+        }
       ) => therapistUpdateSessionMeta(clientId, sessionId, data);
     }
     if (mode === "admin") {
       return (
         sessionId: string,
-        data: { topic?: string; scheduledAtLocal?: string; meetingUrl?: string }
+        data: {
+          topic?: string;
+          scheduledAtLocal?: string;
+          meetingUrl?: string;
+          specialKind?: SpecialKind | null;
+          accentColor?: string | null;
+          pathMark?: string | null;
+        }
       ) => adminUpdateSessionMeta(clientId, sessionId, data);
     }
     return undefined;
@@ -171,6 +203,26 @@ export function TherapySessionsWorkspace({
   const [topicDraft, setTopicDraft] = useState("");
   const [scheduleDraft, setScheduleDraft] = useState("");
   const [linkDraft, setLinkDraft] = useState("");
+  const [viewMode, setViewMode] = useState<SessionsViewMode>("focus");
+  const [deleteSpecialOpen, setDeleteSpecialOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      if (stored === "board" || stored === "focus") setViewMode(stored);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setSessionsView = (next: SessionsViewMode) => {
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const selected = useMemo(
     () => sessions.find((s) => s.id === selectedSessionId) ?? null,
@@ -207,13 +259,13 @@ export function TherapySessionsWorkspace({
     setEditingNoteId(null);
   };
 
-  const handleAddSpecial = (afterPathOrder: number) => {
+  const handleAddSpecial = (afterPathOrder: number, kind: SpecialKind) => {
     if (!clientId || (mode !== "therapist" && mode !== "admin")) return;
     startTransition(async () => {
       const result =
         mode === "admin"
-          ? await adminInsertSpecialSession(clientId, afterPathOrder)
-          : await therapistInsertSpecialSession(clientId, afterPathOrder);
+          ? await adminInsertSpecialSession(clientId, afterPathOrder, kind)
+          : await therapistInsertSpecialSession(clientId, afterPathOrder, kind);
       if (result.sessionId) {
         setHighlightSessionId(result.sessionId);
         setSelectedSessionId(result.sessionId);
@@ -227,7 +279,6 @@ export function TherapySessionsWorkspace({
   const handleDeleteSpecial = () => {
     if (!clientId || (mode !== "therapist" && mode !== "admin") || !selected?.is_special)
       return;
-    if (!window.confirm("Notsitzung wirklich entfernen?")) return;
     const fallbackId =
       sessions.find((s) => !s.is_special && s.session_number === 1)?.id ??
       sessions.find((s) => !s.is_special)?.id ??
@@ -238,6 +289,7 @@ export function TherapySessionsWorkspace({
       } else {
         await therapistDeleteSpecialSession(clientId, selected.id);
       }
+      setDeleteSpecialOpen(false);
       setSelectedSessionId(fallbackId);
       router.refresh();
     });
@@ -341,8 +393,92 @@ export function TherapySessionsWorkspace({
     });
   };
 
+  const viewSwitcher =
+    canManage ? (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="inline-flex rounded-full border border-white/12 bg-white/[0.04] p-1"
+          role="tablist"
+          aria-label="Sitzungsansicht"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "focus"}
+            onClick={() => setSessionsView("focus")}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              viewMode === "focus"
+                ? "bg-[#63eca9]/20 text-[#63eca9]"
+                : "text-white/50 hover:text-white/80"
+            }`}
+          >
+            Einzel
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "board"}
+            onClick={() => setSessionsView("board")}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              viewMode === "board"
+                ? "bg-[#63eca9]/20 text-[#63eca9]"
+                : "text-white/50 hover:text-white/80"
+            }`}
+          >
+            Alle
+          </button>
+        </div>
+        <p className="text-[11px] text-white/35">
+          {viewMode === "board"
+            ? "Übersicht aller Sitzungen · Notizen = Karten"
+            : "Pfad + Detail · Chat & Notizen"}
+        </p>
+      </div>
+    ) : null;
+
+  const updatePrivateNote = async (noteId: string, html: string) => {
+    if (!clientId || !onUpdateNote) return;
+    await onUpdateNote(noteId, html, "");
+    router.refresh();
+  };
+
+  const deletePrivateNote = async (noteId: string) => {
+    if (!clientId) return;
+    if (mode === "admin") await adminDeleteSessionNote(clientId, noteId);
+    else if (mode === "therapist")
+      await therapistDeleteSessionNote(clientId, noteId);
+    router.refresh();
+  };
+
+  if (canManage && viewMode === "board") {
+    return (
+      <div className="space-y-6">
+        {viewSwitcher}
+        <SessionsBoardView
+          sessions={sortedSessions}
+          canWrite={Boolean(onAddNote)}
+          onOpenSession={(sessionId) => {
+            handleSelect(sessionId);
+            setSessionsView("focus");
+          }}
+          onAddPrivateNote={async (sessionId, html) => {
+            if (!onAddNote) return;
+            await onAddNote(sessionId, html, "");
+            router.refresh();
+          }}
+          onUpdatePrivateNote={
+            onUpdateNote ? updatePrivateNote : undefined
+          }
+          onDeletePrivateNote={deletePrivateNote}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8">
+      {viewSwitcher}
+
       {mode === "admin" ? (
         <AdminSessionPathFrame>
           <SessionPathBubbles
@@ -356,6 +492,7 @@ export function TherapySessionsWorkspace({
             highlightSessionId={highlightSessionId}
             pathChrome={pathChrome}
             adminLayout
+            insertingSpecial={pending}
           />
         </AdminSessionPathFrame>
       ) : (
@@ -369,13 +506,24 @@ export function TherapySessionsWorkspace({
           onAddSpecial={onAddSpecial}
           highlightSessionId={highlightSessionId}
           pathChrome={pathChrome}
+          insertingSpecial={pending}
         />
       )}
 
       <div className="rounded-[24px] border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 className="text-xl font-semibold text-white">
+            <h2
+              className="text-xl font-semibold text-white"
+              style={
+                selected.is_special
+                  ? {
+                      color:
+                        resolveSpecialAccent(selected) ?? undefined,
+                    }
+                  : undefined
+              }
+            >
               {formatTherapySessionLabel(
                 selected.session_number,
                 selected.topic,
@@ -417,16 +565,136 @@ export function TherapySessionsWorkspace({
                 variant={selected.is_special ? "special" : "default"}
                 onChange={(released) => onSetReleased(selected.id, released)}
               />
-              {canManage && selected.is_special && (
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={handleDeleteSpecial}
-                  className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                >
-                  Notsitzung entfernen
-                </button>
-              )}
+              {selected.is_special && onUpdateSession ? (
+                <div className="w-full max-w-[220px] space-y-2 rounded-xl border border-white/12 bg-black/25 p-2.5">
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] uppercase tracking-wide text-white/40">
+                      Name
+                    </span>
+                    <input
+                      type="text"
+                      disabled={pending}
+                      value={topicDraft}
+                      onChange={(e) => setTopicDraft(e.target.value)}
+                      onBlur={() => {
+                        const next = topicDraft.trim();
+                        const prev = (selected.topic ?? "").trim();
+                        if (next === prev) return;
+                        startTransition(async () => {
+                          await onUpdateSession(selected.id, {
+                            topic: next || defaultTopicForKind(
+                              resolveSpecialKind(selected) ?? "notsitzung"
+                            ),
+                          });
+                          router.refresh();
+                        });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          (e.target as HTMLInputElement).blur();
+                        }
+                      }}
+                      placeholder="z. B. Krisengespräch"
+                      className="w-full rounded-xl border border-white/15 bg-[#0e1116] px-2.5 py-1.5 text-xs text-white outline-none transition hover:border-white/25 focus:border-[#63eca9]/45 disabled:opacity-40"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <DarkMenuSelect
+                      label="Buchstabe"
+                      compact
+                      disabled={pending}
+                      value={resolvePathMark(selected)}
+                      options={PATH_MARK_OPTIONS}
+                      onChange={(mark) => {
+                        startTransition(async () => {
+                          await onUpdateSession(selected.id, {
+                            pathMark: mark,
+                          });
+                          router.refresh();
+                        });
+                      }}
+                    />
+                    <DarkMenuSelect
+                      label="Typ"
+                      compact
+                      disabled={pending}
+                      value={resolveSpecialKind(selected) ?? "notsitzung"}
+                      options={[
+                        { value: "notsitzung", label: "Not" },
+                        { value: "sondersitzung", label: "Sonder" },
+                      ]}
+                      onChange={(v) => {
+                        const kind = v as SpecialKind;
+                        const stillDefaultName =
+                          !selected.topic?.trim() ||
+                          selected.topic.trim() === "Notsitzung" ||
+                          selected.topic.trim() === "Sondersitzung";
+                        const stillDefaultMark =
+                          !selected.path_mark?.trim() ||
+                          selected.path_mark.trim().toUpperCase() === "N" ||
+                          selected.path_mark.trim().toUpperCase() === "S";
+                        startTransition(async () => {
+                          await onUpdateSession(selected.id, {
+                            specialKind: kind,
+                            ...(stillDefaultName
+                              ? { topic: defaultTopicForKind(kind) }
+                              : {}),
+                            ...(stillDefaultMark
+                              ? { pathMark: defaultPathMarkForKind(kind) }
+                              : {}),
+                            accentColor:
+                              resolveSpecialAccent({
+                                ...selected,
+                                special_kind: kind,
+                                accent_color: null,
+                              }) ?? undefined,
+                          });
+                          if (stillDefaultName) {
+                            setTopicDraft(defaultTopicForKind(kind));
+                          }
+                          router.refresh();
+                        });
+                      }}
+                    />
+                  </div>
+                  <DarkMenuSelect
+                    label="Farbe"
+                    compact
+                    disabled={pending}
+                    value={
+                      resolveSpecialAccent(selected) ??
+                      SPECIAL_ACCENT_PRESETS[0].color
+                    }
+                    options={SPECIAL_ACCENT_PRESETS.map((p) => ({
+                      value: p.color,
+                      label: p.label,
+                      leading: (
+                        <span
+                          className="inline-block h-3 w-3 shrink-0 rounded-full border border-white/25"
+                          style={{ backgroundColor: p.color }}
+                          aria-hidden
+                        />
+                      ),
+                    }))}
+                    onChange={(color) => {
+                      startTransition(async () => {
+                        await onUpdateSession(selected.id, {
+                          accentColor: color,
+                        });
+                        router.refresh();
+                      });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => setDeleteSpecialOpen(true)}
+                    className="w-full rounded-lg border border-red-400/35 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                  >
+                    Sitzung entfernen
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -524,6 +792,12 @@ export function TherapySessionsWorkspace({
               await onAddNote(selected.id, html, "");
               router.refresh();
             }}
+            onUpdatePrivateNote={
+              onUpdateNote ? updatePrivateNote : undefined
+            }
+            onDeletePrivateNote={
+              canManage ? deletePrivateNote : undefined
+            }
             onToggleReaction={async (noteId, emoji) => {
               if (mode === "client") {
                 await clientToggleNoteReaction(noteId, emoji);
@@ -566,7 +840,7 @@ export function TherapySessionsWorkspace({
                           : "text-[#63eca9] hover:underline"
                       }
                     >
-                      {session.is_special ? "N" : session.session_number}
+                      {bubbleLabel(session)}
                     </button>
                   </td>
                   <td className="px-4 py-3 text-white/80">{session.topic ?? "—"}</td>
@@ -591,6 +865,18 @@ export function TherapySessionsWorkspace({
           </table>
         </div>
       )}
+
+      <ConfirmModal
+        open={deleteSpecialOpen}
+        title="Sitzung entfernen?"
+        message="Diese Not- bzw. Sondersitzung wird gelöscht und aus dem Pfad entfernt."
+        confirmLabel="Entfernen"
+        cancelLabel="Abbrechen"
+        danger
+        pending={pending}
+        onCancel={() => setDeleteSpecialOpen(false)}
+        onConfirm={handleDeleteSpecial}
+      />
     </div>
   );
 }

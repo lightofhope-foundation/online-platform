@@ -4,9 +4,10 @@ import type { Json } from "@/lib/database.types";
 import { formatStaffDisplayName } from "@/lib/displayPersonName";
 import { ensureTherapySessionsSeeded } from "@/lib/therapySessions";
 import {
+  isNotionRpPaid,
   mapNotionPageToContact,
   notionHeaders,
-  NOTION_PIPELINE_DATABASE_ID,
+  NOTION_RP_SOURCE_DATABASES,
   type NotionProp,
   type PipelineContactMapped,
 } from "@/lib/notion/pipelineDb";
@@ -22,7 +23,8 @@ export type PipelineSyncResult = {
   truncated: boolean;
 };
 
-const FETCH_CAP = 5000;
+/** Cap per Notion source DB (Pipeline + Google Ads + Meta). */
+const FETCH_CAP_PER_DB = 5000;
 const UPSERT_CHUNK = 50;
 
 type NotionQueryResult = {
@@ -88,7 +90,11 @@ function randomPassword(): string {
   return `Loh!${randomBytes(12).toString("base64url")}`;
 }
 
-async function fetchNotionPages(token: string): Promise<{
+async function fetchNotionPagesFromDb(
+  token: string,
+  databaseId: string,
+  label: string
+): Promise<{
   pages: NonNullable<NotionQueryResult["results"]>;
   truncated: boolean;
   error: string | null;
@@ -97,10 +103,10 @@ async function fetchNotionPages(token: string): Promise<{
   let cursor: string | null = null;
   let truncated = false;
 
-  while (pages.length < FETCH_CAP) {
-    const pageSize = Math.min(100, FETCH_CAP - pages.length);
+  while (pages.length < FETCH_CAP_PER_DB) {
+    const pageSize = Math.min(100, FETCH_CAP_PER_DB - pages.length);
     const res = await fetch(
-      `https://api.notion.com/v1/databases/${NOTION_PIPELINE_DATABASE_ID}/query`,
+      `https://api.notion.com/v1/databases/${databaseId}/query`,
       {
         method: "POST",
         headers: notionHeaders(token),
@@ -120,7 +126,7 @@ async function fetchNotionPages(token: string): Promise<{
       return {
         pages,
         truncated,
-        error: `Notion API ${res.status}: ${body.slice(0, 280)}`,
+        error: `${label}: Notion API ${res.status}: ${body.slice(0, 280)}`,
       };
     }
 
@@ -128,12 +134,39 @@ async function fetchNotionPages(token: string): Promise<{
     pages.push(...(json.results ?? []));
     if (!json.has_more || !json.next_cursor) break;
     cursor = json.next_cursor;
-    if (pages.length >= FETCH_CAP && json.has_more) {
+    if (pages.length >= FETCH_CAP_PER_DB && json.has_more) {
       truncated = true;
       break;
     }
   }
 
+  return { pages, truncated, error: null };
+}
+
+async function fetchNotionPages(token: string): Promise<{
+  pages: NonNullable<NotionQueryResult["results"]>;
+  truncated: boolean;
+  error: string | null;
+}> {
+  const pages: NonNullable<NotionQueryResult["results"]> = [];
+  let truncated = false;
+  const errors: string[] = [];
+
+  for (const source of NOTION_RP_SOURCE_DATABASES) {
+    const part = await fetchNotionPagesFromDb(token, source.id, source.label);
+    if (part.error) {
+      errors.push(part.error);
+      continue;
+    }
+    pages.push(...part.pages);
+    if (part.truncated) truncated = true;
+  }
+
+  if (pages.length === 0 && errors.length > 0) {
+    return { pages, truncated, error: errors.join(" | ") };
+  }
+
+  // Partial source failures: still upsert what we got (provision needs Google Ads/Meta)
   return { pages, truncated, error: null };
 }
 
@@ -252,26 +285,31 @@ async function loadTherapists(): Promise<TherapistRow[]> {
 }
 
 /**
- * Softlaunch: Notion RP=true + noch kein LOH-User → Lead-Akte + EG zuweisen.
+ * Softlaunch: Notion RP bezahlt + noch kein LOH-User → Lead-Akte + EG zuweisen.
  * (Therapeut-Feld-Provision ist Softlaunch deferred.)
  */
 export async function provisionLeadsFromNotionRp(opts?: {
   limit?: number;
+  /** Page body/comments — slow; default off for bulk/open path */
+  fetchPageExtras?: boolean;
 }): Promise<{ provisioned: number; errors: string[] }> {
   const admin = getSupabaseAdminClient();
   const egStaff = await loadEgStaff();
   const errors: string[] = [];
   let provisioned = 0;
   const limit = opts?.limit ?? 200;
+  const withExtras = opts?.fetchPageExtras === true;
 
   const { data: pending, error } = await admin
     .from("notion_pipeline_contacts")
     .select(
-      "notion_page_id, name, email, phone, therapieart, infotext, eg_names, setter_names, rp, loh_user_id, notion_last_edited"
+      "notion_page_id, name, email, phone, therapieart, infotext, eg_names, setter_names, rp, rp_select, terminated_at, credits, status, status_set, status_eg, loh_user_id, notion_last_edited"
     )
-    .eq("rp", true)
     .is("loh_user_id", null)
     .eq("archived", false)
+    .or(
+      "rp.eq.true,rp_select.ilike.Yes,rp_select.ilike.Ja,rp_select.ilike.bezahlt"
+    )
     .order("notion_last_edited", { ascending: false })
     .limit(limit);
 
@@ -279,7 +317,7 @@ export async function provisionLeadsFromNotionRp(opts?: {
   if (!pending?.length) return { provisioned: 0, errors };
 
   for (const row of pending) {
-    if (!row.rp) continue;
+    if (!isNotionRpPaid(row.rp, row.rp_select)) continue;
     const egRaw = row.eg_names?.split(",")[0]?.trim() ?? "";
     const egMatch = egRaw ? matchTherapist(egRaw, egStaff) : null;
     const setterDisplay = formatStaffDisplayName(row.setter_names);
@@ -293,6 +331,9 @@ export async function provisionLeadsFromNotionRp(opts?: {
         : "");
 
     try {
+      const pageExtras = withExtras
+        ? await fetchNotionPageExtras(row.notion_page_id)
+        : { bodyText: null, commentsText: null, addressHint: null };
       const result = await createLohLeadFromRpContact({
         notionPageId: row.notion_page_id,
         name: row.name,
@@ -303,6 +344,10 @@ export async function provisionLeadsFromNotionRp(opts?: {
         erstgespraechlerUserId: egMatch?.user_id ?? null,
         setterName: setterDisplay || null,
         closerName: egDisplay || null,
+        sessionStart: row.terminated_at,
+        sideNote: pageExtras.commentsText || null,
+        freeNotes: pageExtras.bodyText || null,
+        address: pageExtras.addressHint || null,
         rpSetAt: row.notion_last_edited,
         actorId: null,
         source: "notion_rp_sync",
@@ -433,6 +478,122 @@ async function loadEgStaff(): Promise<TherapistRow[]> {
   return all ?? [];
 }
 
+type NotionPageExtras = {
+  bodyText: string | null;
+  commentsText: string | null;
+  addressHint: string | null;
+};
+
+function plainRichText(
+  rich: { plain_text?: string }[] | undefined
+): string {
+  return (rich ?? []).map((t) => t.plain_text ?? "").join("").trim();
+}
+
+/** Page body + comments for one Notion contact (best-effort; never throws). */
+async function fetchNotionPageExtras(
+  pageId: string
+): Promise<NotionPageExtras> {
+  const empty: NotionPageExtras = {
+    bodyText: null,
+    commentsText: null,
+    addressHint: null,
+  };
+  const token = process.env.NOTION_ACCESS_TOKEN?.trim();
+  if (!token) return empty;
+
+  try {
+    const headers = notionHeaders(token);
+    const bodyParts: string[] = [];
+    let cursor: string | null = null;
+    for (let i = 0; i < 5; i += 1) {
+      const url = new URL(
+        `https://api.notion.com/v1/blocks/${pageId}/children`
+      );
+      url.searchParams.set("page_size", "50");
+      if (cursor) url.searchParams.set("start_cursor", cursor);
+      const res = await fetch(url, { headers, cache: "no-store" });
+      if (!res.ok) break;
+      const json = (await res.json()) as {
+        results?: {
+          type?: string;
+          paragraph?: { rich_text?: { plain_text?: string }[] };
+          heading_1?: { rich_text?: { plain_text?: string }[] };
+          heading_2?: { rich_text?: { plain_text?: string }[] };
+          heading_3?: { rich_text?: { plain_text?: string }[] };
+          bulleted_list_item?: { rich_text?: { plain_text?: string }[] };
+          numbered_list_item?: { rich_text?: { plain_text?: string }[] };
+          callout?: { rich_text?: { plain_text?: string }[] };
+          quote?: { rich_text?: { plain_text?: string }[] };
+          to_do?: { rich_text?: { plain_text?: string }[] };
+        }[];
+        has_more?: boolean;
+        next_cursor?: string | null;
+      };
+      for (const block of json.results ?? []) {
+        const type = block.type ?? "";
+        const rich =
+          (
+            block as Record<
+              string,
+              { rich_text?: { plain_text?: string }[] } | undefined
+            >
+          )[type]?.rich_text ?? [];
+        const text = plainRichText(rich);
+        if (text) bodyParts.push(text);
+      }
+      if (!json.has_more || !json.next_cursor) break;
+      cursor = json.next_cursor;
+    }
+
+    const bodyText = bodyParts.join("\n").trim() || null;
+    let addressHint: string | null = null;
+    if (bodyText) {
+      const addr = bodyText.match(
+        /(?:adresse|address|wohnsitz)\s*[:\-]?\s*([^\n]{8,120})/i
+      );
+      if (addr?.[1]) addressHint = addr[1].trim();
+      else {
+        const street = bodyText.match(
+          /\b([A-ZÄÖÜ][a-zäöüß\-]+(?:str(?:aße|\.)?|weg|platz|allee)\s+\d+[a-zA-Z]?[^\n]{0,40})/
+        );
+        if (street?.[1]) addressHint = street[1].trim();
+      }
+    }
+
+    let commentsText: string | null = null;
+    try {
+      const cRes = await fetch(
+        `https://api.notion.com/v1/comments?block_id=${encodeURIComponent(pageId)}`,
+        { headers, cache: "no-store" }
+      );
+      if (cRes.ok) {
+        const cJson = (await cRes.json()) as {
+          results?: {
+            rich_text?: { plain_text?: string }[];
+            created_by?: { name?: string | null };
+          }[];
+        };
+        const lines = (cJson.results ?? [])
+          .map((c) => {
+            const t = plainRichText(c.rich_text);
+            if (!t) return "";
+            const who = c.created_by?.name?.trim();
+            return who ? `${who}: ${t}` : t;
+          })
+          .filter(Boolean);
+        commentsText = lines.length ? lines.join("\n") : null;
+      }
+    } catch {
+      /* comments optional */
+    }
+
+    return { bodyText, commentsText, addressHint };
+  } catch {
+    return empty;
+  }
+}
+
 /** Softlaunch: RP → Lead (kein Therapeut). */
 export async function createLohLeadFromRpContact(input: {
   notionPageId: string;
@@ -444,6 +605,10 @@ export async function createLohLeadFromRpContact(input: {
   erstgespraechlerUserId: string | null;
   setterName?: string | null;
   closerName?: string | null;
+  sessionStart?: string | null;
+  sideNote?: string | null;
+  freeNotes?: string | null;
+  address?: string | null;
   /** Notion last_edited when RP was seen — for Historie */
   rpSetAt?: string | null;
   actorId: string | null;
@@ -480,6 +645,12 @@ export async function createLohLeadFromRpContact(input: {
     if (input.phone && !prev.phone) patch.phone = input.phone;
     if (input.email && !prev.email) patch.email = input.email;
     if (input.therapieart && !prev.therapieart) patch.therapieart = input.therapieart;
+    if (input.sessionStart && !prev.session_start) {
+      patch.session_start = input.sessionStart;
+    }
+    if (input.sideNote && !prev.side_note) patch.side_note = input.sideNote;
+    if (input.freeNotes && !prev.free_notes) patch.free_notes = input.freeNotes;
+    if (input.address && !prev.address) patch.address = input.address;
 
     const updates: Record<string, unknown> = {
       intake_data: patch as Json,
@@ -581,6 +752,10 @@ export async function createLohLeadFromRpContact(input: {
     problems: prev.problems || input.infotext || undefined,
     setter_name: input.setterName || prev.setter_name,
     closer_name: input.closerName || prev.closer_name,
+    session_start: input.sessionStart || prev.session_start,
+    side_note: input.sideNote || prev.side_note,
+    free_notes: input.freeNotes || prev.free_notes,
+    address: input.address || prev.address,
     source: prev.source ?? input.source,
   } as unknown as Json;
 

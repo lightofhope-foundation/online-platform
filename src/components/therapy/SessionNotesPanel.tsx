@@ -4,7 +4,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } 
 import { createPortal } from "react-dom";
 import type { TherapySessionNoteRow } from "@/lib/therapySessions";
 import { formatGermanDateTime } from "@/lib/clientId";
-import { SimpleRichTextEditor } from "@/components/ui/SimpleRichTextEditor";
+import {
+  packSessionNote,
+  stripSessionNoteHtml,
+  unpackSessionNote,
+  type SessionNoteTitleStyle,
+} from "@/lib/sessionNoteHtml";
+import { SessionNoteComposer } from "@/components/therapy/SessionNoteComposer";
+import { SessionPrivateNoteCard } from "@/components/therapy/SessionPrivateNoteCard";
+
+const DEFAULT_TITLE_STYLE: SessionNoteTitleStyle = {
+  color: "#ffffff",
+  fontSize: "md",
+  underline: true,
+};
 
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "🙏", "🔥", "👏", "😮", "😢"];
 const INPUT_EMOJIS = [
@@ -21,13 +34,11 @@ type Props = {
   sessionId: string;
   onAddFeedback: (text: string) => Promise<void>;
   onAddPrivateNote: (html: string) => Promise<void>;
+  onUpdatePrivateNote?: (noteId: string, html: string) => Promise<void>;
+  onDeletePrivateNote?: (noteId: string) => Promise<void>;
   onToggleReaction: (noteId: string, emoji: string) => Promise<void>;
   locked?: boolean;
 };
-
-function stripHtml(html: string) {
-  return html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
-}
 
 function toggleLocalReaction(
   reactions: Record<string, string[]> | undefined,
@@ -50,13 +61,18 @@ export function SessionNotesPanel({
   sessionId,
   onAddFeedback,
   onAddPrivateNote,
+  onUpdatePrivateNote,
+  onDeletePrivateNote,
   onToggleReaction,
   locked = false,
 }: Props) {
   const [tab, setTab] = useState<"feedback" | "notes">("feedback");
   const [draftChat, setDraftChat] = useState("");
+  const [draftNoteTitle, setDraftNoteTitle] = useState("");
   const [draftNoteHtml, setDraftNoteHtml] = useState("");
-  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
+  const [draftTitleStyle, setDraftTitleStyle] =
+    useState<SessionNoteTitleStyle>(DEFAULT_TITLE_STYLE);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
   const [inputEmojiOpen, setInputEmojiOpen] = useState(false);
@@ -167,13 +183,29 @@ export function SessionNotesPanel({
     });
   };
 
+  const resetComposer = () => {
+    setDraftNoteTitle("");
+    setDraftNoteHtml("");
+    setDraftTitleStyle(DEFAULT_TITLE_STYLE);
+    setEditingNoteId(null);
+  };
+
   const savePrivate = () => {
-    if (!stripHtml(draftNoteHtml)) return;
+    if (!draftNoteTitle.trim() && !stripSessionNoteHtml(draftNoteHtml)) return;
+    const packed = packSessionNote(
+      draftNoteTitle,
+      draftNoteHtml,
+      draftTitleStyle
+    );
     setError(null);
     startTransition(async () => {
       try {
-        await onAddPrivateNote(draftNoteHtml);
-        setDraftNoteHtml("");
+        if (editingNoteId && onUpdatePrivateNote) {
+          await onUpdatePrivateNote(editingNoteId, packed);
+        } else {
+          await onAddPrivateNote(packed);
+        }
+        resetComposer();
         setTab("notes");
       } catch (e) {
         setError(e instanceof Error ? e.message : "Speichern fehlgeschlagen");
@@ -425,75 +457,83 @@ export function SessionNotesPanel({
           ) : null}
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            {privateNotes.length === 0 ? (
-              <p className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-8 text-center text-sm text-white/40">
-                Noch keine privaten Notizen.
-              </p>
-            ) : (
-              privateNotes.map((note) => {
-                const open = expandedNoteId === note.id;
-                const preview = stripHtml(note.therapist_body ?? "").slice(0, 120);
-                return (
-                  <article
-                    key={note.id}
-                    className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedNoteId((id) => (id === note.id ? null : note.id))
-                      }
-                      className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs text-white/40">
-                          {formatGermanDateTime(note.created_at)} · {note.author_label}
-                        </div>
-                        <div className="mt-1 truncate text-sm text-white/80">
-                          {preview || "Notiz"}
-                          {!open && preview.length >= 120 ? "…" : ""}
-                        </div>
-                      </div>
-                      <span className="text-xs text-white/40">{open ? "▲" : "▼"}</span>
-                    </button>
-                    {open ? (
-                      <div
-                        className="border-t border-white/8 px-4 py-3 text-sm text-white/85 [&_a]:text-[#63eca9] [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5"
-                        dangerouslySetInnerHTML={{
-                          __html: note.therapist_body ?? "",
-                        }}
-                      />
-                    ) : null}
-                  </article>
-                );
-              })
-            )}
-          </div>
+        <div className="space-y-3">
+          {privateNotes.length === 0 ? (
+            <p className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-8 text-center text-sm text-white/40">
+              Noch keine privaten Notizen.
+            </p>
+          ) : (
+            privateNotes.map((note) =>
+              editingNoteId === note.id ? (
+                <SessionNoteComposer
+                  key={`edit-${note.id}`}
+                  title={draftNoteTitle}
+                  bodyHtml={draftNoteHtml}
+                  titleStyle={draftTitleStyle}
+                  onTitleChange={setDraftNoteTitle}
+                  onBodyChange={setDraftNoteHtml}
+                  onTitleStyleChange={setDraftTitleStyle}
+                  onSave={savePrivate}
+                  onCancel={resetComposer}
+                  pending={pending}
+                  saveLabel="Änderung speichern"
+                  hint="Notiz bearbeiten"
+                />
+              ) : (
+                <SessionPrivateNoteCard
+                  key={note.id}
+                  html={note.therapist_body ?? ""}
+                  createdAt={note.created_at}
+                  authorLabel={note.author_label}
+                  canManage={canWritePrivate}
+                  onEdit={
+                    onUpdatePrivateNote
+                      ? () => {
+                          const u = unpackSessionNote(note.therapist_body ?? "");
+                          setEditingNoteId(note.id);
+                          setDraftNoteTitle(u.hasStructuredTitle ? u.title : "");
+                          setDraftNoteHtml(u.bodyHtml);
+                          setDraftTitleStyle(u.titleStyle);
+                          setTab("notes");
+                        }
+                      : undefined
+                  }
+                  onDelete={
+                    onDeletePrivateNote
+                      ? () => {
+                          startTransition(async () => {
+                            try {
+                              await onDeletePrivateNote(note.id);
+                            } catch (e) {
+                              setError(
+                                e instanceof Error
+                                  ? e.message
+                                  : "Löschen fehlgeschlagen"
+                              );
+                            }
+                          });
+                        }
+                      : undefined
+                  }
+                />
+              )
+            )
+          )}
         </div>
       )}
 
-      {canWritePrivate ? (
-        <div className="space-y-3 rounded-2xl border border-white/12 bg-white/[0.03] p-4">
-          <p className="text-sm text-white/60">
-            Private Therapeuten-Notiz (Klient sieht das nicht) — erscheint im Reiter
-            Notizen mit Zeitstempel.
-          </p>
-          <SimpleRichTextEditor
-            value={draftNoteHtml}
-            onChange={setDraftNoteHtml}
-            placeholder="Stichpunkte mit „-“, Fett, Unterstreichen, Links …"
-          />
-          <button
-            type="button"
-            disabled={pending || !stripHtml(draftNoteHtml)}
-            onClick={savePrivate}
-            className="rounded-full bg-[#63eca9] px-5 py-2 text-sm font-medium text-black disabled:opacity-40"
-          >
-            Notiz speichern
-          </button>
-        </div>
+      {canWritePrivate && !editingNoteId ? (
+        <SessionNoteComposer
+          title={draftNoteTitle}
+          bodyHtml={draftNoteHtml}
+          titleStyle={draftTitleStyle}
+          onTitleChange={setDraftNoteTitle}
+          onBodyChange={setDraftNoteHtml}
+          onTitleStyleChange={setDraftTitleStyle}
+          onSave={savePrivate}
+          pending={pending}
+          hint="Private Therapeuten-Notiz (Klient sieht das nicht) — Überschrift optional; Inhalt erscheint in Einzel und Alle."
+        />
       ) : null}
 
       {error ? <p className="text-sm text-red-300">{error}</p> : null}

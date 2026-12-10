@@ -25,6 +25,9 @@ export async function updateTherapySessionMeta(
     topic?: string;
     scheduledAtLocal?: string;
     meetingUrl?: string;
+    specialKind?: "notsitzung" | "sondersitzung" | null;
+    accentColor?: string | null;
+    pathMark?: string | null;
   }
 ) {
   const patch: Record<string, string | null> = {
@@ -42,6 +45,19 @@ export async function updateTherapySessionMeta(
 
   if (data.meetingUrl !== undefined) {
     patch.meeting_url = data.meetingUrl.trim() || null;
+  }
+
+  if (data.specialKind !== undefined) {
+    patch.special_kind = data.specialKind;
+  }
+
+  if (data.accentColor !== undefined) {
+    patch.accent_color = data.accentColor?.trim() || null;
+  }
+
+  if (data.pathMark !== undefined) {
+    const mark = data.pathMark?.trim().charAt(0) ?? "";
+    patch.path_mark = mark ? mark.toLocaleUpperCase("de-DE") : null;
   }
 
   const { error } = await supabase.from("therapy_sessions").update(patch).eq("id", sessionId);
@@ -194,7 +210,8 @@ export async function setTherapySessionRecording(
 export async function insertSpecialTherapySession(
   supabase: AdminClient,
   clientUserId: string,
-  afterPathOrder: number
+  afterPathOrder: number,
+  kind: "notsitzung" | "sondersitzung" = "notsitzung"
 ): Promise<{ id: string }> {
   const { data: existing, error: loadError } = await supabase
     .from("therapy_sessions")
@@ -222,6 +239,9 @@ export async function insertSpecialTherapySession(
     .map((s) => s.session_number);
   const nextSpecialNumber = Math.max(1000, ...specialNumbers, 1000) + 1;
   const now = new Date().toISOString();
+  const topic = kind === "sondersitzung" ? "Sondersitzung" : "Notsitzung";
+  const accent = kind === "sondersitzung" ? "#a78bfa" : "#f87171";
+  const pathMark = kind === "sondersitzung" ? "S" : "N";
 
   const { data: inserted, error: insertError } = await supabase
     .from("therapy_sessions")
@@ -230,7 +250,10 @@ export async function insertSpecialTherapySession(
       session_number: nextSpecialNumber,
       path_order: afterPathOrder + 1,
       is_special: true,
-      topic: "Notsitzung",
+      special_kind: kind,
+      accent_color: accent,
+      path_mark: pathMark,
+      topic,
       released_to_client: false,
       created_at: now,
       updated_at: now,
@@ -239,10 +262,27 @@ export async function insertSpecialTherapySession(
     .single();
 
   if (insertError || !inserted) {
-    throw new Error(insertError?.message ?? "Notsitzung konnte nicht erstellt werden");
+    throw new Error(insertError?.message ?? "Sondersitzung konnte nicht erstellt werden");
   }
 
   return { id: inserted.id };
+}
+
+export async function deleteTherapySessionNote(
+  supabase: AdminClient,
+  noteId: string
+) {
+  const { error: revError } = await supabase
+    .from("therapy_session_note_revisions")
+    .delete()
+    .eq("note_id", noteId);
+  if (revError) throw new Error(revError.message);
+
+  const { error } = await supabase
+    .from("therapy_session_notes")
+    .delete()
+    .eq("id", noteId);
+  if (error) throw new Error(error.message);
 }
 
 export async function deleteSpecialTherapySession(

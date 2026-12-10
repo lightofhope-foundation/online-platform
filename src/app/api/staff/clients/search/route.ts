@@ -28,6 +28,14 @@ type SlimClientRow = {
   pipeline_status: string | null;
 };
 
+type ProfileRow = {
+  user_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  client_id: string | null;
+  display_alias: string | null;
+};
+
 function isStaff(roles: PortalRole[]): boolean {
   return (
     userHasPortalRole(roles, "admin") ||
@@ -60,6 +68,27 @@ function hrefForRoles(
   return `/admin/users/${slug}`;
 }
 
+/** PostgREST: quote values that contain spaces / special chars. */
+function orIlike(columns: string[], token: string): string {
+  const escaped = token.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const like = `%${escaped}%`;
+  return columns.map((col) => `${col}.ilike."${like}"`).join(",");
+}
+
+function haystackForProfile(
+  p: ProfileRow,
+  email: string | null | undefined
+): string {
+  return [p.first_name, p.last_name, p.display_alias, p.client_id, email]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function matchesAllTokens(haystack: string, tokens: string[]): boolean {
+  return tokens.every((t) => haystack.includes(t.toLowerCase()));
+}
+
 export async function GET(request: Request) {
   const user = await getAuthUserFromCookie();
   if (!user) {
@@ -77,31 +106,39 @@ export async function GET(request: Request) {
   }
 
   const admin = getSupabaseAdminClient();
-  const safe = q.replace(/[%_,]/g, "").slice(0, 80);
-  if (safe.length < 2) {
+  const safe = q.replace(/[%_]/g, " ").replace(/,/g, " ").trim().slice(0, 80);
+  const tokens = safe
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2)
+    .slice(0, 6);
+  if (tokens.length === 0) {
     return NextResponse.json({ results: [] as SearchHit[] });
   }
-  const like = `%${safe}%`;
 
   const hits: SearchHit[] = [];
   const seenClientIds = new Set<string>();
+  const profileCols = [
+    "first_name",
+    "last_name",
+    "client_id",
+    "display_alias",
+  ];
 
-  // 1) Profiles / clients + leads (role=client covers both pipeline_status)
+  // 1) Profiles: any token hits a name field → then require ALL tokens in full name
+  const orFilter = tokens.map((t) => orIlike(profileCols, t)).join(",");
   const { data: profiles, error } = await admin
     .from("profiles")
     .select("user_id, first_name, last_name, client_id, display_alias")
     .eq("role", "client")
     .not("client_id", "is", null)
-    .or(
-      `first_name.ilike.${like},last_name.ilike.${like},client_id.ilike.${like},display_alias.ilike.${like}`
-    )
-    .limit(25);
+    .or(orFilter)
+    .limit(80);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Skip leftover Milanote-dedupe markers (should be soft-deleted; belt & suspenders)
-  const list = (profiles ?? []).filter(
+  const list = ((profiles ?? []) as ProfileRow[]).filter(
     (p) => !/^duplikat\s*→/i.test((p.display_alias ?? "").trim())
   );
   const userIds = list.map((p) => p.user_id);
@@ -148,6 +185,8 @@ export async function GET(request: Request) {
       typeof clientRow?.email === "string" && clientRow.email.trim()
         ? clientRow.email.trim()
         : null;
+    if (!matchesAllTokens(haystackForProfile(p, email), tokens)) continue;
+
     const name = resolvePersonLabel(
       p.first_name,
       p.last_name,
@@ -158,7 +197,9 @@ export async function GET(request: Request) {
       ? therapistLabelById.get(clientRow.therapist_user_id) ?? null
       : null;
     const kind =
-      clientRow?.pipeline_status === "lead" ? ("lead" as const) : ("client" as const);
+      clientRow?.pipeline_status === "lead"
+        ? ("lead" as const)
+        : ("client" as const);
 
     seenClientIds.add(p.client_id.toLowerCase());
     hits.push({
@@ -171,30 +212,64 @@ export async function GET(request: Request) {
     });
   }
 
-  // 2) Also match intake email — nur E-Mail-Pfad, kein volles intake_data
+  // 2) Intake email / phone — for queries that look like contact data
   if (hits.length < 20) {
+    const emailToken = tokens.find((t) => t.includes("@")) ?? tokens.join(" ");
+    const phoneish = tokens.find((t) => /\d{4,}/.test(t));
+
     const { data: byEmail } = await admin
       .from("clients")
       .select(
         "user_id, therapist_user_id, email:intake_data->>email, pipeline_status"
       )
-      .filter("intake_data->>email", "ilike", like)
+      .filter("intake_data->>email", "ilike", `%${emailToken}%`)
       .is("deleted_at", null)
       .limit(15);
-    const slimEmail = (byEmail ?? []) as SlimClientRow[];
-    const extraIds = slimEmail
-      .map((c) => c.user_id)
-      .filter((id) => !userIds.includes(id));
+
+    let byPhone: SlimClientRow[] = [];
+    if (phoneish) {
+      const { data } = await admin
+        .from("clients")
+        .select(
+          "user_id, therapist_user_id, email:intake_data->>email, pipeline_status"
+        )
+        .filter("intake_data->>phone", "ilike", `%${phoneish}%`)
+        .is("deleted_at", null)
+        .limit(15);
+      byPhone = (data ?? []) as SlimClientRow[];
+    }
+
+    const slimExtra = [
+      ...((byEmail ?? []) as SlimClientRow[]),
+      ...byPhone,
+    ];
+    const extraIds = [
+      ...new Set(
+        slimExtra
+          .map((c) => c.user_id)
+          .filter((id) => !userIds.includes(id))
+      ),
+    ];
     if (extraIds.length) {
       const { data: extraProfiles } = await admin
         .from("profiles")
         .select("user_id, first_name, last_name, client_id, display_alias")
         .in("user_id", extraIds);
-      for (const p of extraProfiles ?? []) {
+      for (const p of (extraProfiles ?? []) as ProfileRow[]) {
         if (!p.client_id || seenClientIds.has(p.client_id.toLowerCase())) continue;
-        const clientRow = slimEmail.find((c) => c.user_id === p.user_id);
+        const clientRow = slimExtra.find((c) => c.user_id === p.user_id);
         const email =
           typeof clientRow?.email === "string" ? clientRow.email.trim() : null;
+        if (!matchesAllTokens(haystackForProfile(p, email), tokens)) {
+          // Email/phone hit: allow single contact-token matches
+          const contactHay = `${email ?? ""} ${clientRow ? "" : ""}`.toLowerCase();
+          const okContact = tokens.every(
+            (t) =>
+              contactHay.includes(t.toLowerCase()) ||
+              haystackForProfile(p, email).includes(t.toLowerCase())
+          );
+          if (!okContact) continue;
+        }
         seenClientIds.add(p.client_id.toLowerCase());
         hits.push({
           clientId: p.client_id,
@@ -206,8 +281,7 @@ export async function GET(request: Request) {
           ),
           email,
           therapistLabel: null,
-          kind:
-            clientRow?.pipeline_status === "lead" ? "lead" : "client",
+          kind: clientRow?.pipeline_status === "lead" ? "lead" : "client",
           href: hrefForRoles(
             roles,
             p.client_id,

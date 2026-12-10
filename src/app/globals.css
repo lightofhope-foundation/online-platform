@@ -764,3 +764,73 @@ html, body {
 .akte-prose:focus {
   outline: none;
 }
+
+/* Sitzungs-Notizen (Feed + Board): Farben aus SimpleRichTextEditor beibehalten */
+.session-note-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.session-note-prose {
+  line-height: 1.45;
+  word-break: break-word;
+}
+.session-note-prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.4rem 0;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+/* Vorschau: echtes HTML (Listen/Farben), nur Höhe begrenzen */
+.session-note-preview-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  max-height: 6.2em;
+}
+.session-note-preview-clamp-sm {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  max-height: 4.8em;
+}
+.session-note-preview-clamp img,
+.session-note-preview-clamp-sm img {
+  max-height: 3.2rem;
+  width: auto;
+  object-fit: cover;
+}
+.session-note-prose p {
+  margin: 0.2rem 0;
+}
+.session-note-prose ul {
+  list-style: disc;
+  padding-left: 1.15rem;
+  margin: 0.25rem 0;
+}
+.session-note-prose ol {
+  list-style: decimal;
+  padding-left: 1.15rem;
+  margin: 0.25rem 0;
+}
+.session-note-prose li {
+  margin: 0.1rem 0;
+}
+.session-note-prose a {
+  color: #63eca9;
+  text-decoration: underline;
+}
+.session-note-prose strong {
+  font-weight: 650;
+  color: inherit;
+}
+.session-note-prose u {
+  text-decoration: underline;
+}

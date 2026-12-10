@@ -81,11 +81,17 @@ export async function therapistSetSessionReleased(
 
 export async function therapistInsertSpecialSession(
   clientId: string,
-  afterPathOrder: number
+  afterPathOrder: number,
+  kind: "notsitzung" | "sondersitzung" = "notsitzung"
 ) {
   const { supabase, userId, clientId: resolvedClientId } =
     await checkTherapistClientAccess(clientId);
-  const { id } = await insertSpecialTherapySession(supabase, userId, afterPathOrder);
+  const { id } = await insertSpecialTherapySession(
+    supabase,
+    userId,
+    afterPathOrder,
+    kind
+  );
   revalidateTherapySessionPaths(resolvedClientId);
   return { ok: true as const, sessionId: id };
 }
@@ -104,10 +110,28 @@ export async function therapistDeleteSpecialSession(
 export async function therapistUpdateSessionMeta(
   clientId: string,
   sessionId: string,
-  data: { topic?: string; scheduledAtLocal?: string; meetingUrl?: string }
+  data: {
+    topic?: string;
+    scheduledAtLocal?: string;
+    meetingUrl?: string;
+    specialKind?: "notsitzung" | "sondersitzung" | null;
+    accentColor?: string | null;
+    pathMark?: string | null;
+  }
 ) {
   const { supabase, clientId: resolvedClientId } = await checkTherapistClientAccess(clientId);
   await updateTherapySessionMeta(supabase, sessionId, data);
+  revalidateTherapySessionPaths(resolvedClientId);
+  return { ok: true as const };
+}
+
+export async function therapistDeleteSessionNote(clientId: string, noteId: string) {
+  const { supabase, clientId: resolvedClientId } =
+    await checkTherapistClientAccess(clientId);
+  const { deleteTherapySessionNote } = await import(
+    "@/lib/therapySessionMutations"
+  );
+  await deleteTherapySessionNote(supabase, noteId);
   revalidateTherapySessionPaths(resolvedClientId);
   return { ok: true as const };
 }
@@ -419,7 +443,14 @@ export async function adminSetSessionReleased(
 export async function adminUpdateSessionMeta(
   clientId: string,
   sessionId: string,
-  data: { topic?: string; scheduledAtLocal?: string; meetingUrl?: string }
+  data: {
+    topic?: string;
+    scheduledAtLocal?: string;
+    meetingUrl?: string;
+    specialKind?: "notsitzung" | "sondersitzung" | null;
+    accentColor?: string | null;
+    pathMark?: string | null;
+  }
 ) {
   const { supabase, clientId: resolvedClientId } = await checkAdminClientAccess(clientId);
   await updateTherapySessionMeta(supabase, sessionId, data);
@@ -486,14 +517,31 @@ export async function adminUpdateSessionNote(
 
 export async function adminInsertSpecialSession(
   clientId: string,
-  afterPathOrder: number
+  afterPathOrder: number,
+  kind: "notsitzung" | "sondersitzung" = "notsitzung"
 ) {
   const { supabase, userId, clientId: resolvedClientId } =
     await checkAdminClientAccess(clientId);
-  const { id } = await insertSpecialTherapySession(supabase, userId, afterPathOrder);
+  const { id } = await insertSpecialTherapySession(
+    supabase,
+    userId,
+    afterPathOrder,
+    kind
+  );
   revalidateTherapySessionPaths(resolvedClientId);
   revalidatePath(`/admin/users/${resolvedClientId.toLowerCase()}/sitzungen`);
   return { ok: true as const, sessionId: id };
+}
+
+export async function adminDeleteSessionNote(clientId: string, noteId: string) {
+  const { supabase, clientId: resolvedClientId } =
+    await checkAdminClientAccess(clientId);
+  const { deleteTherapySessionNote } = await import(
+    "@/lib/therapySessionMutations"
+  );
+  await deleteTherapySessionNote(supabase, noteId);
+  revalidateTherapySessionPaths(resolvedClientId);
+  return { ok: true as const };
 }
 
 export async function adminDeleteSpecialSession(

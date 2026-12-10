@@ -13,7 +13,7 @@ export function formatTherapySessionLabel(
 ): string {
   if (isSpecial) {
     const trimmed = topic?.trim();
-    if (!trimmed || /^sondersitzung$/i.test(trimmed)) return "Notsitzung";
+    if (!trimmed) return "Notsitzung";
     return trimmed;
   }
 
@@ -44,6 +44,12 @@ export type TherapySessionRow = {
   session_number: number;
   path_order: number;
   is_special: boolean;
+  /** Additive: notsitzung | sondersitzung; legacy specials may be null */
+  special_kind?: string | null;
+  /** Additive: hex accent; null → UI default by kind */
+  accent_color?: string | null;
+  /** Additive: 1-char path bubble mark; null → N/S default by kind */
+  path_mark?: string | null;
   released_to_client: boolean;
   topic: string | null;
   scheduled_at: string | null;

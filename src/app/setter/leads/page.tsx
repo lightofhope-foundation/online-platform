@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
+import { maybeSyncNotionOnLeadsOpen } from "@/lib/notion/maybeSyncOnLeadsOpen";
 import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
 import { SOFT_RELEASE } from "@/lib/softRelease";
 
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 
 export default async function SetterLeadsPage() {
   const { supabase } = await checkSetterAccess();
+  // Softlaunch SR-13c: RP→Lead im Hintergrund — Seite sofort rendern
+  maybeSyncNotionOnLeadsOpen();
   const [openLeads, lostLeads] = await Promise.all([
     fetchStaffPipelineRows(supabase, {
       pipelineStatuses: ["lead"],

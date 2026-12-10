@@ -959,47 +959,56 @@ export type Database = {
       }
       therapy_sessions: {
         Row: {
+          accent_color: string | null
           client_user_id: string
           created_at: string
           id: string
           is_special: boolean
           meeting_url: string | null
+          path_mark: string | null
           path_order: number
           recording_bunny_video_id: string | null
           recording_title: string | null
           released_to_client: boolean
           scheduled_at: string | null
           session_number: number
+          special_kind: string | null
           topic: string | null
           updated_at: string
         }
         Insert: {
+          accent_color?: string | null
           client_user_id: string
           created_at?: string
           id?: string
           is_special?: boolean
           meeting_url?: string | null
+          path_mark?: string | null
           path_order: number
           recording_bunny_video_id?: string | null
           recording_title?: string | null
           released_to_client?: boolean
           scheduled_at?: string | null
           session_number: number
+          special_kind?: string | null
           topic?: string | null
           updated_at?: string
         }
         Update: {
+          accent_color?: string | null
           client_user_id?: string
           created_at?: string
           id?: string
           is_special?: boolean
           meeting_url?: string | null
+          path_mark?: string | null
           path_order?: number
           recording_bunny_video_id?: string | null
           recording_title?: string | null
           released_to_client?: boolean
           scheduled_at?: string | null
           session_number?: number
+          special_kind?: string | null
           topic?: string | null
           updated_at?: string
         }

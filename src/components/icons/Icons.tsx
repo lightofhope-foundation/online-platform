@@ -262,6 +262,7 @@ export function PencilIcon({ className, size = 24 }: IconProps) {
       viewBox="0 0 16 16"
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
+      aria-hidden
     >
       <path
         d="M11.3333 2.00004C11.5083 1.82508 11.7162 1.68698 1.94444 1.59493C12.1727 1.50288 12.4159 1.45911 12.6611 1.46671C12.9063 1.47431 13.1461 1.53308 13.3666 1.63915C13.5872 1.74522 13.7833 1.89618 13.9422 2.08226C14.1011 2.26834 14.2192 2.48522 14.2889 2.71893C14.3586 2.95264 14.378 3.19812 14.3456 3.43915C14.3131 3.68018 14.2296 3.9113 14.1 4.11671L5.43333 12.7834L1.33333 13.6667L2.21667 9.56671L10.8833 0.900037C11.0389 0.74437 11.2236 0.62037 11.4281 0.53437C11.6326 0.44837 11.8533 0.401926 12.0778 0.397815C12.3022 0.393704 12.5261 0.432 12.7378 0.510815C12.9494 0.58963 13.1451 0.707407 13.3167 0.858371L11.3333 2.00004Z"
@@ -269,6 +270,48 @@ export function PencilIcon({ className, size = 24 }: IconProps) {
         strokeWidth="1.2"
         strokeLinecap="round"
         strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function TrashIcon({ className, size = 24 }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      xmlns="http://www.w3.org/2000/svg"
+      fill="none"
+      aria-hidden
+    >
+      {/* Deckel */}
+      <path
+        d="M3 4.25h10"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+      />
+      <path
+        d="M6.25 4.25V3.1c0-.4.32-.72.72-.72h2.06c.4 0 .72.32.72.72v1.15"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Tonne */}
+      <path
+        d="M4.35 4.25h7.3v8.1c0 .66-.54 1.2-1.2 1.2H5.55c-.66 0-1.2-.54-1.2-1.2v-8.1Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.5 6.75v4.2M9.5 6.75v4.2"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
       />
     </svg>
   );

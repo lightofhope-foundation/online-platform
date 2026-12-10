@@ -1,3 +1,4 @@
+import { resolvePathMark } from "@/lib/specialSessionUi";
 import type { TherapySessionWithNotes } from "@/lib/therapySessions";
 
 export const PATH_COLS = 8;
@@ -174,6 +175,6 @@ export function trimmedSegmentD(
 }
 
 export function bubbleLabel(session: TherapySessionWithNotes): string {
-  if (session.is_special) return "N";
+  if (session.is_special) return resolvePathMark(session);
   return String(session.session_number);
 }
