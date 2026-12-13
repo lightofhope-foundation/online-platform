@@ -23,6 +23,21 @@ export type PipelineSyncResult = {
   truncated: boolean;
 };
 
+/**
+ * Bark/Notion-Infotext ist oft der Fragebogen (Q&A), nicht Milanote „Probleme“.
+ * Darf nicht in problems/side_note landen — nur notion_infotext.
+ */
+export function looksLikeBarkQuestionnaire(text: string | null | undefined): boolean {
+  const t = (text ?? "").trim();
+  if (!t) return false;
+  return (
+    /In welchem Bereich wünschen Sie/i.test(t) ||
+    /Ist die Beratung für Sie bestimmt/i.test(t) ||
+    /Additional details/i.test(t) ||
+    /Wie möchten Sie die Beratung erhalten/i.test(t)
+  );
+}
+
 /** Cap per Notion source DB (Pipeline + Google Ads + Meta). */
 const FETCH_CAP_PER_DB = 5000;
 const UPSERT_CHUNK = 50;
@@ -655,10 +670,15 @@ export async function createLohLeadFromRpContact(input: {
     const patch: Record<string, unknown> = { ...prev };
     if (input.setterName && !prev.setter_name) patch.setter_name = input.setterName;
     if (input.closerName && !prev.closer_name) patch.closer_name = input.closerName;
-    if (input.infotext && !prev.notion_infotext && !prev.problems) {
+    if (input.infotext && !prev.notion_infotext) {
       patch.notion_infotext = input.infotext;
-      // Softlaunch: Infotext oft = Setter-Kommentar → Probleme, wenn leer
-      if (!prev.problems) patch.problems = input.infotext;
+      // Nur freier Setter-Kommentar → Probleme; Bark-Fragebogen bleibt Infotext
+      if (
+        !prev.problems &&
+        !looksLikeBarkQuestionnaire(input.infotext)
+      ) {
+        patch.problems = input.infotext;
+      }
     }
     if (input.phone && !prev.phone) patch.phone = input.phone;
     if (input.email && !prev.email) patch.email = input.email;
@@ -770,7 +790,11 @@ export async function createLohLeadFromRpContact(input: {
     therapieart: input.therapieart || prev.therapieart,
     notion_page_id: input.notionPageId,
     notion_infotext: input.infotext || prev.notion_infotext,
-    problems: prev.problems || input.infotext || undefined,
+    problems:
+      prev.problems ||
+      (input.infotext && !looksLikeBarkQuestionnaire(input.infotext)
+        ? input.infotext
+        : undefined),
     setter_name: input.setterName || prev.setter_name,
     closer_name: input.closerName || prev.closer_name,
     session_start: input.sessionStart || prev.session_start,

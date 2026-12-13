@@ -42,7 +42,11 @@ export async function StaffTeamScreen({
           ) : null}
         </p>
       </div>
-      <StaffTeamDirectory members={members} slotColumns={slotColumns} />
+      <StaffTeamDirectory
+        members={members}
+        slotColumns={slotColumns}
+        showTherapySlots={area === "teamlead"}
+      />
     </div>
   );
 }

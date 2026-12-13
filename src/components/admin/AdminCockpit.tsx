@@ -21,9 +21,9 @@ const PANELS = [
 ] as const;
 
 const QUICK_LINKS = [
-  { href: "/admin/leads", title: "Leads einsehen", tone: "teal" },
   { href: "/admin/clients", title: "Klienten", tone: "blue" },
   { href: "/admin/therapists/overview", title: "Therapeuten", tone: "violet" },
+  { href: "/admin/team", title: "Team", tone: "teal" },
   { href: "/admin/users", title: "Nutzerverwaltung", tone: "rose" },
 ] as const;
 
@@ -294,10 +294,10 @@ export function AdminCockpit({ data }: { data: CockpitData }) {
                 )}
               </ul>
               <Link
-                href="/admin/alle-leads"
+                href="/admin/clients"
                 className="mt-2 inline-block text-sm text-[#63eca9] hover:underline"
               >
-                Leadvault öffnen
+                Alle Klienten →
               </Link>
             </article>
           ) : null}

@@ -50,8 +50,6 @@ export const clientNavItems: NavItem[] = [
 export const adminNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/admin" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/admin/clients" },
-  { name: "Leads", icon: <UsersIcon size={18} />, href: "/admin/leads" },
-  { name: "Leadvault", icon: <UsersIcon size={18} />, href: "/admin/alle-leads" },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -62,12 +60,6 @@ export const adminNavItems: NavItem[] = [
     icon: <UsersIcon size={18} />,
     href: "/setter/leadboard",
     hidden: !SOFT_RELEASE.notionLeadboard || !SOFT_RELEASE.setterPortal,
-  },
-  {
-    name: "Offene Leads",
-    icon: <UsersIcon size={18} />,
-    href: "/setter/users",
-    hidden: !SOFT_RELEASE.notionOpenLeads,
   },
   { name: "Nutzerverwaltung", icon: <UsersIcon size={18} />, href: "/admin/users" },
   {
@@ -95,7 +87,6 @@ export const adminNavItems: NavItem[] = [
 export const therapistNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/therapist" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/therapist/all-clients" },
-  { name: "Leads", icon: <UsersIcon size={18} />, href: "/therapist/leads" },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -114,19 +105,11 @@ export const therapistNavItems: NavItem[] = [
 export const setterNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/setter" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/setter/clients" },
-  { name: "Leads", icon: <UsersIcon size={18} />, href: "/setter/leads" },
-  { name: "Leadvault", icon: <UsersIcon size={18} />, href: "/setter/alle-leads" },
   {
     name: "Pipeline",
     icon: <UsersIcon size={18} />,
     href: "/setter/leadboard",
     hidden: !SOFT_RELEASE.notionLeadboard,
-  },
-  {
-    name: "Offene Leads",
-    icon: <UsersIcon size={18} />,
-    href: "/setter/users",
-    hidden: !SOFT_RELEASE.notionOpenLeads,
   },
   { name: "Team", icon: <UsersIcon size={18} />, href: "/setter/team" },
   { name: "Einstellungen", icon: <SettingsIcon size={18} />, href: "/setter/settings" },
@@ -173,13 +156,6 @@ export const teamleadNavItems: NavItem[] = [
   },
   { name: "Team", icon: <UsersIcon size={18} />, href: "/teamlead/loh-team" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/teamlead/clients" },
-  { name: "Leads", icon: <UsersIcon size={18} />, href: "/teamlead/leads" },
-  { name: "Leadvault", icon: <UsersIcon size={18} />, href: "/teamlead/alle-leads" },
-  {
-    name: "Meine Leads",
-    icon: <UsersIcon size={18} />,
-    href: "/teamlead/meine-leads",
-  },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,

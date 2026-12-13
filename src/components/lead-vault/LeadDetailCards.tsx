@@ -905,7 +905,8 @@ export function LeadDetailCards({
   const visibleIds = (ids: string[]) =>
     ids.filter((id) => {
       if (id === "notion_infotext") {
-        return !data.problems?.trim() && Boolean(data.notion_infotext?.trim());
+        // Bark/Notion-Fragebogen separat — nicht nur wenn Probleme leer
+        return Boolean(data.notion_infotext?.trim());
       }
       if (id.startsWith("custom:")) {
         const cid = id.slice("custom:".length);

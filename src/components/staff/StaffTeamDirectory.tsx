@@ -15,24 +15,35 @@ type TeamViewMode = "cards" | "list" | "slots";
 type Props = {
   members: StaffTeamMember[];
   slotColumns: TherapySlotColumn[];
+  /** Nur Teamlead: Switcher „Therapieplätze“ */
+  showTherapySlots?: boolean;
 };
 
-export function StaffTeamDirectory({ members, slotColumns }: Props) {
+export function StaffTeamDirectory({
+  members,
+  slotColumns,
+  showTherapySlots = false,
+}: Props) {
   const [view, setView] = useState<TeamViewMode>("cards");
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
-      if (stored === "cards" || stored === "list" || stored === "slots") {
+      if (stored === "cards" || stored === "list") {
         setView(stored);
+      } else if (stored === "slots" && showTherapySlots) {
+        setView("slots");
+      } else if (stored === "slots" && !showTherapySlots) {
+        setView("cards");
       }
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [showTherapySlots]);
 
   const changeView = (next: TeamViewMode) => {
+    if (next === "slots" && !showTherapySlots) return;
     setView(next);
     try {
       window.localStorage.setItem(VIEW_STORAGE_KEY, next);
@@ -53,17 +64,19 @@ export function StaffTeamDirectory({ members, slotColumns }: Props) {
     <div className="space-y-4">
       <div className="flex justify-end">
         <ViewModeSwitcher
-          value={view}
+          value={view === "slots" && !showTherapySlots ? "cards" : view}
           onChange={changeView}
           options={[
             { id: "cards", label: "Kacheln" },
             { id: "list", label: "Liste" },
-            { id: "slots", label: "Therapieplätze" },
+            ...(showTherapySlots
+              ? [{ id: "slots" as const, label: "Therapieplätze" }]
+              : []),
           ]}
         />
       </div>
 
-      {view === "slots" ? (
+      {view === "slots" && showTherapySlots ? (
         <TherapySlotsBoard columns={slotColumns} />
       ) : view === "list" ? (
         <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.02]">

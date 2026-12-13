@@ -134,7 +134,7 @@ const INTAKE_VIEW_KEYS: (keyof LeadIntakeView)[] = [
 
 export const DEFAULT_AKTE_CARD_LAYOUT: [string[], string[], string[]] = [
   ["daten", "therapeut"],
-  ["probleme", "side_note"],
+  ["probleme", "side_note", "notion_infotext"],
   ["goals", "expectations", "value_set", "consequences"],
 ];
 
