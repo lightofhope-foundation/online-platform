@@ -157,11 +157,6 @@ export const teamleadNavItems: NavItem[] = [
   { name: "Team", icon: <UsersIcon size={18} />, href: "/teamlead/loh-team" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/teamlead/clients" },
   {
-    name: "Meine Klienten",
-    icon: <TherapyIcon size={18} />,
-    href: "/teamlead/my-clients",
-  },
-  {
     name: "Pipeline",
     icon: <UsersIcon size={18} />,
     href: "/setter/leadboard",

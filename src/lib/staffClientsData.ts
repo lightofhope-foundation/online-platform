@@ -17,9 +17,14 @@ export type StaffPersonRow = {
   pipeline_status: PipelineStatus;
   created_at: string;
   detail_href: string;
+  /** Therapie abgeschlossen (`clients.archived_at`) */
+  archived: boolean;
   /** Softlaunch EG-Filter ohne zweiten clients-Roundtrip */
   hasNotionProvenance?: boolean;
 };
+
+/** Aktiv = archived_at null (wie Meine Klienten / Therapieplätze). */
+export type StaffArchiveFilter = "active" | "archived" | "all";
 
 export type TherapistGroup = {
   therapistKey: string;
@@ -84,16 +89,31 @@ export async function fetchStaffPipelineRows(
     area: "admin" | "therapist" | "setter" | "teamlead";
     onlyTherapistUserId?: string | null;
     onlyErstgespraechlerUserId?: string | null;
+    /**
+     * Default `active`: Therapie abgeschlossen (`archived_at`) raus —
+     * gleiche Regel wie Therapeut „Meine Klienten“ / Therapieplätze.
+     */
+    archiveFilter?: StaffArchiveFilter;
   }
 ): Promise<StaffPersonRow[]> {
+  const archiveFilter: StaffArchiveFilter =
+    opts.archiveFilter ??
+    (opts.pipelineStatuses.includes("client") ? "active" : "all");
+
   // Schlanke JSON-Pfade — kein volles intake_data (Milanote-Blobs = Mega-Payload)
   let clientsQuery = supabase
     .from("clients")
     .select(
-      "user_id, therapist_user_id, erstgespraechler_user_id, pipeline_status, created_at, email:intake_data->>email, notion_page_id:intake_data->>notion_page_id, source:intake_data->>source"
+      "user_id, therapist_user_id, erstgespraechler_user_id, pipeline_status, archived_at, created_at, email:intake_data->>email, notion_page_id:intake_data->>notion_page_id, source:intake_data->>source"
     )
     .is("deleted_at", null)
     .in("pipeline_status", opts.pipelineStatuses);
+
+  if (archiveFilter === "active") {
+    clientsQuery = clientsQuery.is("archived_at", null);
+  } else if (archiveFilter === "archived") {
+    clientsQuery = clientsQuery.not("archived_at", "is", null);
+  }
 
   if (opts.onlyTherapistUserId) {
     clientsQuery = clientsQuery.eq("therapist_user_id", opts.onlyTherapistUserId);
@@ -170,6 +190,9 @@ export async function fetchStaffPipelineRows(
     }
 
     const status = normalizePipelineStatus(c.pipeline_status);
+    const archived = Boolean(
+      (c as { archived_at?: string | null }).archived_at
+    );
     rows.push({
       user_id: c.user_id,
       client_id: p.client_id,
@@ -187,6 +210,7 @@ export async function fetchStaffPipelineRows(
       pipeline_status: status,
       created_at: c.created_at ?? p.created_at,
       detail_href: detailHrefForArea(opts.area, p.client_id, status),
+      archived,
       hasNotionProvenance,
     });
   }

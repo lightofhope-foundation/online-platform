@@ -36,12 +36,6 @@ export default async function TeamleadHomePage() {
         >
           Leads
         </Link>
-        <Link
-          href="/teamlead/my-clients"
-          className="rounded-xl border border-white/15 bg-white/[0.04] px-4 py-3 text-sm text-white/80 hover:bg-white/[0.07]"
-        >
-          Meine Klienten
-        </Link>
       </div>
     </div>
   );

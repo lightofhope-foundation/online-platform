@@ -14,29 +14,56 @@ export default async function TeamleadClientsPage({
   const initialQuery = sp.therapeut?.trim() ?? "";
 
   const supabase = getSupabaseAdminClient();
-  const rows = await fetchStaffPipelineRows(supabase, {
-    pipelineStatuses: ["client"],
-    area: "teamlead",
-  });
+  const [active, archived] = await Promise.all([
+    fetchStaffPipelineRows(supabase, {
+      pipelineStatuses: ["client"],
+      area: "teamlead",
+      archiveFilter: "active",
+    }),
+    fetchStaffPipelineRows(supabase, {
+      pipelineStatuses: ["client"],
+      area: "teamlead",
+      archiveFilter: "archived",
+    }),
+  ]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <Link href="/teamlead" className="text-sm text-[#63eca9] hover:underline">
           ← Überblick
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Klienten</h1>
         <p className="mt-1 text-sm text-white/55">
-          Flache Liste (nicht nach Therapeut gruppiert) · Sofortsuche · 10 pro Seite.
+          Aktiv = laufende Therapie · Archiv = Therapie abgeschlossen (wie beim
+          Therapeuten). Sofortsuche · 10 pro Seite.
         </p>
       </div>
-      <StaffDirectoryList
-        items={rows}
-        emptyHint="Noch keine Klienten."
-        searchPlaceholder="Klient suchen (Name, E-Mail, ID, Therapeut) …"
-        showTherapist
-        initialQuery={initialQuery}
-      />
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-medium text-white/55">
+          Aktiv ({active.length})
+        </h2>
+        <StaffDirectoryList
+          items={active}
+          emptyHint="Keine aktiven Klienten."
+          searchPlaceholder="Klient suchen (Name, E-Mail, ID, Therapeut) …"
+          showTherapist
+          initialQuery={initialQuery}
+        />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-medium text-white/55">
+          Archiviert ({archived.length})
+        </h2>
+        <StaffDirectoryList
+          items={archived}
+          emptyHint="Keine abgeschlossenen Klienten."
+          searchPlaceholder="Archiv durchsuchen …"
+          showTherapist
+        />
+      </section>
     </div>
   );
 }
