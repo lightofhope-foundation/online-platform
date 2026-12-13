@@ -159,7 +159,7 @@ export function storagePathFromRecordingRef(
   ref: string | null | undefined
 ): string | null {
   if (!ref?.trim()) return null;
-  let url = resolveRecordingPublicUrl(ref).trim();
+  const url = resolveRecordingPublicUrl(ref).trim();
   if (url.startsWith("/")) return url.replace(/^\//, "").split("?")[0] ?? null;
 
   try {

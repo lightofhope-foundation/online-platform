@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   try {
-    const { user, supabase, profile } = await checkInternalStaffAccess();
+    const { user, profile } = await checkInternalStaffAccess();
     const body = (await req.json()) as {
       fileName?: string;
       firstName?: string;

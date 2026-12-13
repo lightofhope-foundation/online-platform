@@ -114,7 +114,7 @@ function weekStart(day: string): string {
 }
 
 function formatDayLabel(day: string): string {
-  const [y, m, d] = day.split("-");
+  const [, m, d] = day.split("-");
   return `${d}.${m}.`;
 }
 

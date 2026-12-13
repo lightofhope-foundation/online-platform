@@ -199,12 +199,6 @@ export function TherapySessionsWorkspace({
   );
   const [highlightSessionId, setHighlightSessionId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [noteError, setNoteError] = useState<string | null>(null);
-  const [draftTherapist, setDraftTherapist] = useState("");
-  const [draftClient, setDraftClient] = useState("");
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [editTherapist, setEditTherapist] = useState("");
-  const [editClient, setEditClient] = useState("");
   const [topicDraft, setTopicDraft] = useState("");
   const [scheduleDraft, setScheduleDraft] = useState("");
   const [linkDraft, setLinkDraft] = useState("");
@@ -258,11 +252,8 @@ export function TherapySessionsWorkspace({
   );
 
   const canManage = mode === "therapist" || mode === "admin";
-  const showTherapistNotes = mode !== "client";
   const clientSessionLocked =
     mode === "client" && selected ? !selected.released_to_client : false;
-  const canClientAddNote =
-    mode === "client" && selected?.released_to_client && Boolean(onAddNote);
 
   useEffect(() => {
     if (selected && canManage) {
@@ -283,9 +274,6 @@ export function TherapySessionsWorkspace({
     writeSessionResume(clientId, { sessionId });
     const session = sessions.find((s) => s.id === sessionId);
     if (session && canManage) syncMetaDrafts(session);
-    setDraftTherapist("");
-    setDraftClient("");
-    setEditingNoteId(null);
   };
 
   const handleAddSpecial = (afterPathOrder: number, kind: SpecialKind) => {
@@ -375,50 +363,6 @@ export function TherapySessionsWorkspace({
         scheduledAtLocal: scheduleDraft,
         meetingUrl: linkDraft,
       });
-      router.refresh();
-    });
-  };
-
-  const submitNote = () => {
-    if (!onAddNote) return;
-    if (clientSessionLocked) {
-      setNoteError("Diese Sitzung ist noch nicht freigegeben.");
-      return;
-    }
-    if (!draftClient.trim() && !draftTherapist.trim()) {
-      setNoteError("Bitte Text eingeben.");
-      return;
-    }
-    startTransition(async () => {
-      try {
-        setNoteError(null);
-        await onAddNote(
-          selected.id,
-          canManage ? draftTherapist : "",
-          draftClient
-        );
-        setDraftTherapist("");
-        setDraftClient("");
-        router.refresh();
-      } catch (error) {
-        setNoteError(
-          error instanceof Error ? error.message : "Speichern fehlgeschlagen."
-        );
-      }
-    });
-  };
-
-  const startEditNote = (noteId: string, therapist: string | null, client: string | null) => {
-    setEditingNoteId(noteId);
-    setEditTherapist(therapist ?? "");
-    setEditClient(client ?? "");
-  };
-
-  const saveEditNote = () => {
-    if (!onUpdateNote || !editingNoteId) return;
-    startTransition(async () => {
-      await onUpdateNote(editingNoteId, editTherapist, editClient);
-      setEditingNoteId(null);
       router.refresh();
     });
   };
@@ -851,7 +795,6 @@ export function TherapySessionsWorkspace({
             }}
           />
         ) : null}
-        {noteError ? <p className="mt-2 text-sm text-red-400">{noteError}</p> : null}
       </div>
 
       {canManage && (
