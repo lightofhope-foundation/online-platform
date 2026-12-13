@@ -25,8 +25,8 @@ export const SOFT_RELEASE = {
   leadVaultNav: false,
   /** Admin feedback stub */
   feedbackNav: false,
-  /** Manual „Neuer Lead“ / Convert-Button — Softlaunch: RP + Therapeut-Zuweisung */
-  manualLeadCreate: false,
+  /** Manual „Neuer Lead“ — Softlaunch: Lead anlegen, EG/Therapeut zuweisbar */
+  manualLeadCreate: true,
   convertLeadButton: false,
 } as const;
 

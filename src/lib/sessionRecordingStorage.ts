@@ -143,3 +143,52 @@ export function resolveRecordingPublicUrl(ref: string): string {
   if (t.startsWith("storage:")) return t.slice("storage:".length);
   return t;
 }
+
+const CDN_HOSTS = [
+  "lightofhope.b-cdn.net",
+  (process.env.NEXT_PUBLIC_BUNNY_STORAGE_CDN_HOST ?? "")
+    .replace(/^https?:\/\//, "")
+    .replace(/\/$/, ""),
+  (process.env.BUNNY_STORAGE_CDN_HOST ?? "")
+    .replace(/^https?:\/\//, "")
+    .replace(/\/$/, ""),
+].filter(Boolean);
+
+/** Öffentliche CDN-URL oder storage:… → Pfad in der Storage-Zone. */
+export function storagePathFromRecordingRef(
+  ref: string | null | undefined
+): string | null {
+  if (!ref?.trim()) return null;
+  let url = resolveRecordingPublicUrl(ref).trim();
+  if (url.startsWith("/")) return url.replace(/^\//, "").split("?")[0] ?? null;
+
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "");
+    if (!CDN_HOSTS.includes(host) && !host.endsWith(".b-cdn.net")) {
+      return null;
+    }
+    return parsed.pathname.replace(/^\//, "");
+  } catch {
+    if (url.includes("/") && !url.includes("://")) {
+      return url.replace(/^\//, "").split("?")[0] ?? null;
+    }
+    return null;
+  }
+}
+
+/** Live: …/1-sitzung.mp4 → Archiv: …/archiv/2026-12-13T184500Z-1-sitzung.mp4 */
+export function buildSessionRecordingArchivePath(storagePath: string): string {
+  const clean = storagePath.replace(/^\//, "").split("?")[0] ?? storagePath;
+  const slash = clean.lastIndexOf("/");
+  const dir = slash >= 0 ? clean.slice(0, slash) : STORAGE_ROOT;
+  const file = slash >= 0 ? clean.slice(slash + 1) : clean;
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
+  if (dir.endsWith("/archiv")) {
+    return `${dir}/${stamp}-${file}`;
+  }
+  return `${dir}/archiv/${stamp}-${file}`;
+}

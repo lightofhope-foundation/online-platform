@@ -64,3 +64,24 @@ export async function checkTherapistAccess() {
 
   return { user, supabase, profile, roles };
 }
+
+/** Alle internen Rollen (kein reiner Klient). */
+export async function checkInternalStaffAccess() {
+  const user = await getAuthUserFromCookie();
+  if (!user) throw new Error("Nicht autorisiert");
+
+  const roles = await getUserPortalRoles(user.id);
+  const internal = roles.filter((r) => r !== "client");
+  if (internal.length === 0) {
+    throw new Error("Nicht autorisiert");
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, first_name, last_name")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  return { user, supabase, profile, roles: internal };
+}

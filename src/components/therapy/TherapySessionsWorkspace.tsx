@@ -46,6 +46,11 @@ import { SessionRecordingQuickAccess } from "./SessionRecordingQuickAccess";
 import { SessionReleaseSwitch } from "./SessionReleaseSwitch";
 import { DarkMenuSelect } from "@/components/ui/DarkMenuSelect";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
+import {
+  readSessionResume,
+  writeSessionResume,
+  type SessionNotesTab,
+} from "@/lib/sessionResume";
 
 type SessionsViewMode = "focus" | "board";
 const VIEW_STORAGE_KEY = "loh-sessions-view";
@@ -204,16 +209,38 @@ export function TherapySessionsWorkspace({
   const [scheduleDraft, setScheduleDraft] = useState("");
   const [linkDraft, setLinkDraft] = useState("");
   const [viewMode, setViewMode] = useState<SessionsViewMode>("focus");
+  const [notesTab, setNotesTab] = useState<SessionNotesTab>("feedback");
   const [deleteSpecialOpen, setDeleteSpecialOpen] = useState(false);
 
   useEffect(() => {
+    const urlWins = Boolean(
+      initialSessionId ||
+        (initialSessionNumber != null && initialSessionNumber >= 1)
+    );
+    const resume = readSessionResume(clientId);
+
     try {
       const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
       if (stored === "board" || stored === "focus") setViewMode(stored);
     } catch {
       /* ignore */
     }
-  }, []);
+
+    if (resume) {
+      if (resume.view === "board" || resume.view === "focus") {
+        setViewMode(resume.view);
+      }
+      if (mode !== "client") setNotesTab(resume.tab);
+      if (
+        !urlWins &&
+        sessions.some((s) => s.id === resume.sessionId)
+      ) {
+        setSelectedSessionId(resume.sessionId);
+      }
+    }
+    // einmal pro Klient — nicht bei jedem Notes-Refresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId]);
 
   const setSessionsView = (next: SessionsViewMode) => {
     setViewMode(next);
@@ -222,6 +249,7 @@ export function TherapySessionsWorkspace({
     } catch {
       /* ignore */
     }
+    writeSessionResume(clientId, { view: next });
   };
 
   const selected = useMemo(
@@ -252,6 +280,7 @@ export function TherapySessionsWorkspace({
 
   const handleSelect = (sessionId: string) => {
     setSelectedSessionId(sessionId);
+    writeSessionResume(clientId, { sessionId });
     const session = sessions.find((s) => s.id === sessionId);
     if (session && canManage) syncMetaDrafts(session);
     setDraftTherapist("");
@@ -269,6 +298,7 @@ export function TherapySessionsWorkspace({
       if (result.sessionId) {
         setHighlightSessionId(result.sessionId);
         setSelectedSessionId(result.sessionId);
+        writeSessionResume(clientId, { sessionId: result.sessionId });
       }
       await new Promise((resolve) => setTimeout(resolve, 480));
       router.refresh();
@@ -457,6 +487,7 @@ export function TherapySessionsWorkspace({
         <SessionsBoardView
           sessions={sortedSessions}
           canWrite={Boolean(onAddNote)}
+          bunnyLibraryId={bunnyLibraryId}
           onOpenSession={(sessionId) => {
             handleSelect(sessionId);
             setSessionsView("focus");
@@ -747,8 +778,15 @@ export function TherapySessionsWorkspace({
             clientId={clientId}
             sessionId={selected.id}
             sessionNumber={selected.session_number}
+            sessionLabel={formatTherapySessionLabel(
+              selected.session_number,
+              selected.topic,
+              selected.is_special
+            )}
             recordingTitle={selected.recording_title}
             bunnyVideoId={selected.recording_bunny_video_id}
+            bunnyLibraryId={bunnyLibraryId ?? ""}
+            recordingsOverviewHref={`/therapist/clients/${clientId.toLowerCase()}#sitzungsaufnahmen`}
             onUpdated={() => router.refresh()}
           />
         )}
@@ -783,6 +821,11 @@ export function TherapySessionsWorkspace({
             currentUserId={currentUserId}
             sessionId={selected.id}
             locked={clientSessionLocked}
+            tab={notesTab}
+            onTabChange={(next) => {
+              setNotesTab(next);
+              writeSessionResume(clientId, { tab: next });
+            }}
             onAddFeedback={async (text) => {
               await onAddNote(selected.id, "", text);
               // Soft refresh without blocking chat UX

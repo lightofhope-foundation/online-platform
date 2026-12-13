@@ -8,7 +8,7 @@ export default function TherapistSettingsPage() {
       <div>
         <h1 className="typo-page-title font-semibold">Einstellungen</h1>
         <p className="mt-1 text-sm text-white/60">
-          Anzeigename, Handynummer, Zoom- und Calendly-Link.
+          Anzeigename, Team-Steckbrief, Profilbild, Zoom- und Calendly-Link.
         </p>
       </div>
       <StaffProfileSettingsForm portalRole="therapist" idPrefix="therapist" />

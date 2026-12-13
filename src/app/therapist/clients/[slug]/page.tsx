@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
 import { AkteHistoryLazy } from "@/components/staff/AkteHistoryLazy";
+import { TherapistClientRecordingsOverview } from "@/components/therapist/TherapistClientRecordingsOverview";
 import { TherapistClientTiles } from "@/components/therapist/TherapistClientTiles";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
 import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedSwitch";
@@ -11,6 +12,8 @@ import {
   isValidClientIdFormat,
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
+import { sortSessionsOnPath } from "@/lib/therapyPathLayout";
+import { loadTherapySessionsWithNotes } from "@/lib/therapySessions";
 import { loadTherapistClientDetail } from "@/lib/therapistClients";
 import { userHasClientStaffOverride } from "@/lib/userRoles";
 
@@ -41,6 +44,22 @@ export default async function TherapistClientDetailPage({
   const intake = detail.intake;
   const onHold = Boolean(intake.on_hold);
   const displayName = formatClientNameWithHold(detail.name, onHold);
+
+  // Nur Session-Metadaten für die Aufnahme-Übersicht — keine Milanote-/Intake-Änderung
+  const recordingSessions = canEdit
+    ? sortSessionsOnPath(
+        await loadTherapySessionsWithNotes(supabase, detail.userId)
+      ).map((s) => ({
+        id: s.id,
+        session_number: s.session_number,
+        topic: s.topic,
+        is_special: s.is_special,
+        released_to_client: s.released_to_client,
+        recording_bunny_video_id: s.recording_bunny_video_id,
+        recording_title: s.recording_title,
+      }))
+    : [];
+  const bunnyLibraryId = process.env.BUNNY_STREAM_LIBRARY_ID?.trim() ?? "";
 
   return (
     <div className="space-y-8">
@@ -89,6 +108,11 @@ export default async function TherapistClientDetailPage({
             aria-hidden
           />
           <TherapistClientTiles clientId={detail.clientId} />
+          <TherapistClientRecordingsOverview
+            clientId={detail.clientId}
+            sessions={recordingSessions}
+            bunnyLibraryId={bunnyLibraryId}
+          />
         </>
       ) : null}
 

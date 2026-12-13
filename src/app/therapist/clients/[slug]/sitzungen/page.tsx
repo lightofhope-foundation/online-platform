@@ -97,6 +97,7 @@ export default async function TherapistClientSitzungenPage({
           clientId={boundClientId}
           currentUserId={user.id}
           initialSessionId={initialSessionId}
+          bunnyLibraryId={process.env.BUNNY_STREAM_LIBRARY_ID?.trim() ?? ""}
         />
       </SessionPathHero>
     );

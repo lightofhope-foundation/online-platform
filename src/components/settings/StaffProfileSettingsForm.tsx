@@ -5,27 +5,43 @@ import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
 import { updateStaffProfileSettings } from "@/app/actions/profileSelfSettings";
 import { formatDisplayName } from "@/lib/formatDisplayName";
 import { ProfileSelfSettingsFields } from "./ProfileSelfSettingsFields";
+import { TeamSteckbriefFields } from "./TeamSteckbriefFields";
 
-type StaffPortalRole = "therapist" | "setter_closer" | "admin";
+type StaffPortalRole =
+  | "therapist"
+  | "setter_closer"
+  | "admin"
+  | "teamlead"
+  | "erstgespraechler";
 
 type StaffProfileSettingsFormProps = {
   portalRole: StaffPortalRole;
   idPrefix: string;
+  showBookingLinks?: boolean;
 };
 
 export function StaffProfileSettingsForm({
   portalRole,
   idPrefix,
+  showBookingLinks = true,
 }: StaffProfileSettingsFormProps) {
   const supabase = getSupabaseBrowserClient();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [email, setEmail] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [zoomMeetingUrl, setZoomMeetingUrl] = useState("");
   const [calendlyUrl, setCalendlyUrl] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [teamTagline, setTeamTagline] = useState("");
+  const [teamProfilePhotoUrl, setTeamProfilePhotoUrl] = useState("");
+  const [therapySlotCapacity, setTherapySlotCapacity] = useState("");
+  const [therapySlotNotes, setTherapySlotNotes] = useState("");
   const [suggestion, setSuggestion] = useState("");
 
   useEffect(() => {
@@ -43,7 +59,7 @@ export function StaffProfileSettingsForm({
         const { data, error: fetchError } = await supabase
           .from("profiles")
           .select(
-            "role, first_name, last_name, display_alias, phone_number, zoom_meeting_url, calendly_url"
+            "role, first_name, last_name, date_of_birth, display_alias, phone_number, zoom_meeting_url, calendly_url, team_tagline, team_profile_photo_url, therapy_slot_capacity, therapy_slot_notes"
           )
           .eq("user_id", user.id)
           .maybeSingle();
@@ -55,10 +71,22 @@ export function StaffProfileSettingsForm({
         }
 
         if (!cancelled) {
+          setEmail(user.email ?? null);
           setDisplayName(data.display_alias ?? "");
           setPhoneNumber(data.phone_number ?? "");
           setZoomMeetingUrl(data.zoom_meeting_url ?? "");
           setCalendlyUrl(data.calendly_url ?? "");
+          setFirstName(data.first_name ?? "");
+          setLastName(data.last_name ?? "");
+          setDateOfBirth(data.date_of_birth ?? "");
+          setTeamTagline(data.team_tagline ?? "");
+          setTeamProfilePhotoUrl(data.team_profile_photo_url ?? "");
+          setTherapySlotCapacity(
+            data.therapy_slot_capacity != null
+              ? String(data.therapy_slot_capacity)
+              : ""
+          );
+          setTherapySlotNotes(data.therapy_slot_notes ?? "");
           setSuggestion(
             formatDisplayName(data.first_name, data.last_name, user.email)
           );
@@ -85,8 +113,17 @@ export function StaffProfileSettingsForm({
         await updateStaffProfileSettings({
           displayName,
           phoneNumber,
-          zoomMeetingUrl,
-          calendlyUrl,
+          zoomMeetingUrl: showBookingLinks ? zoomMeetingUrl : null,
+          calendlyUrl: showBookingLinks ? calendlyUrl : null,
+          firstName,
+          lastName,
+          dateOfBirth,
+          teamTagline,
+          teamProfilePhotoUrl,
+          therapySlotCapacity: therapySlotCapacity.trim()
+            ? Number(therapySlotCapacity)
+            : null,
+          therapySlotNotes,
           portalRole,
         });
         setMessage("Gespeichert");
@@ -124,7 +161,26 @@ export function StaffProfileSettingsForm({
         calendlyUrl={calendlyUrl}
         onZoomMeetingUrlChange={setZoomMeetingUrl}
         onCalendlyUrlChange={setCalendlyUrl}
-        showBookingLinks
+        showBookingLinks={showBookingLinks}
+      />
+
+      <TeamSteckbriefFields
+        idPrefix={`${idPrefix}-team`}
+        email={email}
+        firstName={firstName}
+        lastName={lastName}
+        dateOfBirth={dateOfBirth}
+        teamTagline={teamTagline}
+        teamProfilePhotoUrl={teamProfilePhotoUrl}
+        onFirstNameChange={setFirstName}
+        onLastNameChange={setLastName}
+        onDateOfBirthChange={setDateOfBirth}
+        onTeamTaglineChange={setTeamTagline}
+        onTeamProfilePhotoUrlChange={setTeamProfilePhotoUrl}
+        therapySlotCapacity={therapySlotCapacity}
+        therapySlotNotes={therapySlotNotes}
+        onTherapySlotCapacityChange={setTherapySlotCapacity}
+        onTherapySlotNotesChange={setTherapySlotNotes}
       />
 
       {error ? <p className="text-sm text-red-300">{error}</p> : null}

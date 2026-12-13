@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { recordTherapistAssignmentChange } from "@/lib/clientTherapistHistory";
+import { resolvePersonLabel } from "@/lib/formatDisplayName";
+import { slugifyLeadChannel } from "@/lib/leadChannels";
+import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { ensureTherapySessionsSeeded } from "@/lib/therapySessions";
 import {
@@ -12,9 +15,25 @@ import {
   normalizePipelineStatus,
 } from "@/lib/pipelineStatus";
 import {
+  getUserPortalRoles,
   userHasPortalRole,
+  userHasSalesAccess,
   type PortalRole,
 } from "@/lib/userRoles";
+
+/** Softlaunch: Lead anlegen — Admin, TL, EG/Sales, Therapeut */
+async function checkManualLeadCreateAccess() {
+  const user = await getAuthUserFromCookie();
+  if (!user) throw new Error("Nicht autorisiert");
+  const roles = await getUserPortalRoles(user.id);
+  const allowed =
+    userHasPortalRole(roles, "admin") ||
+    userHasPortalRole(roles, "teamlead") ||
+    userHasPortalRole(roles, "therapist") ||
+    userHasSalesAccess(roles);
+  if (!allowed) throw new Error("Nicht autorisiert");
+  return { user, roles, supabase: getSupabaseAdminClient() };
+}
 
 /** Setter / Admin / Teamlead: Lead → Klient / verloren */
 function canConvertLeadRoles(roles: PortalRole[]): boolean {
@@ -49,7 +68,8 @@ function canAssignEgRoles(roles: PortalRole[]): boolean {
     userHasPortalRole(roles, "setter") ||
     userHasPortalRole(roles, "admin") ||
     userHasPortalRole(roles, "teamlead") ||
-    userHasPortalRole(roles, "setter_closer")
+    userHasPortalRole(roles, "setter_closer") ||
+    userHasPortalRole(roles, "erstgespraechler")
   );
 }
 
@@ -57,6 +77,8 @@ function revalidateStaffLists(clientId: string | null | undefined) {
   revalidatePath("/setter/leads");
   revalidatePath("/setter/clients");
   revalidatePath("/setter/users");
+  revalidatePath("/setter/eg");
+  revalidatePath("/setter/eg/meine-leads");
   revalidatePath("/admin/leads");
   revalidatePath("/admin/clients");
   revalidatePath("/admin/my-clients");
@@ -74,35 +96,123 @@ function revalidateStaffLists(clientId: string | null | undefined) {
 
 export type SetterCreateClientInput = {
   email: string;
-  password: string;
+  /** Optional — server generates a temp password if empty */
+  password?: string;
   firstName: string;
   lastName: string;
-  /** Soft-release: ignored — leads never get a therapist on create */
+  phone?: string;
+  address?: string;
+  problems?: string;
+  sideNote?: string;
+  /** Slug aus lead_channels (bark, google, meta oder eigener Kanal) */
+  leadChannel?: string;
+  setterName?: string;
+  erstgespraechlerUserId?: string | null;
+  /** If set: Lead wird angelegt und sofort zum Klienten (wie Therapeut-Zuweisung) */
   therapistUserId?: string | null;
 };
 
-/** Soft-release: always creates a Lead (`pipeline_status=lead`), never a client. */
+/** Neuen Kanal anlegen (z. B. Empfehlung). Builtin-Slugs bleiben unverändert. */
+export async function addLeadChannel(
+  label: string
+): Promise<
+  | { ok: true; slug: string; label: string }
+  | { ok: false; error: string }
+> {
+  try {
+    await checkManualLeadCreateAccess();
+    const supabase = getSupabaseAdminClient();
+    const trimmed = label.trim();
+    if (trimmed.length < 2 || trimmed.length > 60) {
+      return { ok: false, error: "Kanalname: 2–60 Zeichen." };
+    }
+    const slug = slugifyLeadChannel(trimmed);
+    if (!slug || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug)) {
+      return { ok: false, error: "Kanalname enthält keine gültigen Zeichen." };
+    }
+
+    const { data: existing } = await supabase
+      .from("lead_channels")
+      .select("slug, label")
+      .eq("slug", slug)
+      .maybeSingle();
+    if (existing) {
+      return { ok: true, slug: existing.slug, label: existing.label };
+    }
+
+    const { error } = await supabase.from("lead_channels").insert({
+      slug,
+      label: trimmed,
+      builtin: false,
+      sort_order: 100,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, slug, label: trimmed };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Kanal konnte nicht angelegt werden",
+    };
+  }
+}
+
+/** Softlaunch: legt immer zuerst einen Lead an; Therapeut → dann Klient. */
 export async function setterCreateClient(
   input: SetterCreateClientInput
-): Promise<{ ok: true; clientId: string | null } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; clientId: string | null; asClient: boolean }
+  | { ok: false; error: string }
+> {
   try {
-    const { user } = await checkSetterAccess();
+    const { user, roles } = await checkManualLeadCreateAccess();
     const supabase = getSupabaseAdminClient();
 
     const email = input.email.trim().toLowerCase();
     const firstName = input.firstName.trim();
     const lastName = input.lastName.trim();
+    const password =
+      input.password?.trim() && input.password.trim().length >= 8
+        ? input.password.trim()
+        : `Tmp-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}!`;
 
-    if (!email || !input.password || input.password.length < 8) {
-      return { ok: false, error: "E-Mail und Passwort (min. 8 Zeichen) erforderlich." };
+    if (!email) {
+      return { ok: false, error: "E-Mail ist erforderlich." };
     }
     if (!firstName || !lastName) {
       return { ok: false, error: "Vor- und Nachname sind Pflicht." };
     }
 
+    const egId = input.erstgespraechlerUserId?.trim() || null;
+    const therapistId = input.therapistUserId?.trim() || null;
+
+    if (egId) {
+      const egRoles = await import("@/lib/userRoles").then((m) =>
+        m.getUserPortalRoles(egId)
+      );
+      if (
+        !egRoles.includes("erstgespraechler") &&
+        !egRoles.includes("setter_closer") &&
+        !egRoles.includes("admin") &&
+        !egRoles.includes("teamlead")
+      ) {
+        return { ok: false, error: "Ungültiger Erstgesprächler." };
+      }
+    }
+
+    if (therapistId) {
+      const { data: therapistProfile } = await supabase
+        .from("profiles")
+        .select("user_id, role")
+        .eq("user_id", therapistId)
+        .maybeSingle();
+      if (!therapistProfile || therapistProfile.role !== "therapist") {
+        return { ok: false, error: "Ungültiger Therapeut." };
+      }
+    }
+
     const { data: authData, error: authError } = await supabase.auth.admin.createUser({
       email,
-      password: input.password,
+      password,
       email_confirm: true,
     });
 
@@ -126,14 +236,75 @@ export async function setterCreateClient(
       return { ok: false, error: profileError.message };
     }
 
+    let closerName: string | null = null;
+    if (egId) {
+      const { data: egProfile } = await supabase
+        .from("profiles")
+        .select("first_name, last_name, display_alias")
+        .eq("user_id", egId)
+        .maybeSingle();
+      if (egProfile) {
+        closerName = resolvePersonLabel(
+          egProfile.first_name,
+          egProfile.last_name,
+          null,
+          egProfile.display_alias
+        );
+      }
+    }
+
+    let therapistName: string | null = null;
+    if (therapistId) {
+      const { data: tp } = await supabase
+        .from("profiles")
+        .select("first_name, last_name, display_alias")
+        .eq("user_id", therapistId)
+        .maybeSingle();
+      if (tp) {
+        therapistName = resolvePersonLabel(
+          tp.first_name,
+          tp.last_name,
+          null,
+          tp.display_alias
+        );
+      }
+    }
+
+    const channelSlug = slugifyLeadChannel(input.leadChannel || "bark") || "bark";
+    const { data: channelRow } = await supabase
+      .from("lead_channels")
+      .select("slug")
+      .eq("slug", channelSlug)
+      .maybeSingle();
+    if (!channelRow) {
+      return { ok: false, error: "Unbekannter Kanal. Bitte zuerst über + anlegen." };
+    }
+    const channel = channelRow.slug;
+
     const now = new Date().toISOString();
+    // Immer zuerst Lead; Therapeut-Zuweisung macht daraus den Klienten
+    const asClient = Boolean(therapistId);
+    const intake = {
+      email,
+      phone: input.phone?.trim() || undefined,
+      address: input.address?.trim() || undefined,
+      problems: input.problems?.trim() || undefined,
+      side_note: input.sideNote?.trim() || undefined,
+      lead_channel: channel,
+      setter_name: input.setterName?.trim() || undefined,
+      closer_name: closerName || undefined,
+      therapist_name: therapistName || undefined,
+      source: "manual_lead_create",
+    };
+
     const { error: clientError } = await supabase.from("clients").insert({
       user_id: userId,
-      therapist_user_id: null,
+      therapist_user_id: therapistId,
+      erstgespraechler_user_id: egId,
       is_paid: false,
       access_revoked: false,
-      pipeline_status: "lead",
-      intake_data: { email },
+      pipeline_status: asClient ? "client" : "lead",
+      intake_data: intake,
       created_at: now,
       updated_at: now,
     });
@@ -142,7 +313,10 @@ export async function setterCreateClient(
       return { ok: false, error: clientError.message };
     }
 
-    await ensureTherapySessionsSeeded(supabase, userId);
+    if (asClient) {
+      await ensureTherapySessionsSeeded(supabase, userId);
+      await recordTherapistAssignmentChange(supabase, userId, therapistId);
+    }
 
     const { data: refreshed } = await supabase
       .from("profiles")
@@ -156,11 +330,23 @@ export async function setterCreateClient(
       entity: "profiles",
       entity_id: refreshed?.client_id ?? userId,
       before: null,
-      after: { email, pipeline_status: "lead" },
+      after: {
+        email,
+        pipeline_status: asClient ? "client" : "lead",
+        erstgespraechler_user_id: egId,
+        therapist_user_id: therapistId,
+        lead_channel: channel,
+        roles,
+        source: "manual_lead_create",
+      },
     });
 
     revalidateStaffLists(refreshed?.client_id);
-    return { ok: true, clientId: refreshed?.client_id ?? null };
+    return {
+      ok: true,
+      clientId: refreshed?.client_id ?? null,
+      asClient,
+    };
   } catch (e) {
     return {
       ok: false,
@@ -381,7 +567,7 @@ export async function assignLeadToErstgespraechler(
   try {
     const { user, roles, supabase } = await checkSetterAccess();
     if (!canAssignEgRoles(roles)) {
-      return { ok: false, error: "Nur Setter / Admin / Teamlead." };
+      return { ok: false, error: "Keine Berechtigung zur EG-Zuweisung." };
     }
 
     if (erstgespraechlerUserId) {

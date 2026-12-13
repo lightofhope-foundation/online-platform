@@ -44,7 +44,8 @@ export function LeadEgAssignment({
     <section className="rounded-[20px] border border-white/12 bg-white/[0.03] p-5">
       <h2 className="mb-1 text-lg font-medium text-white">Erstgesprächler zuweisen</h2>
       <p className="mb-4 text-sm text-white/50">
-        Der Lead erscheint dann unter „Zugewiesene Leads“ in der EG-Ansicht.
+        Beliebigen Erstgesprächler wählen — der Lead erscheint unter „Meine
+        Leads“ (Notion RP bezahlt oder manuell angelegt).
       </p>
       {currentEgUserId && currentEgLabel ? (
         <p className="mb-3 text-sm text-white/70">Aktuell: {currentEgLabel}</p>

@@ -33,6 +33,7 @@ import type {
 } from "@/lib/leadVault";
 import { normalizeAkteCardLayout } from "@/lib/leadVault";
 import { PencilIcon } from "@/components/icons/Icons";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { DarkSelect } from "@/components/ui/DarkSelect";
 import { AkteRichNote } from "@/components/lead-vault/AkteRichNote";
 import { therapistSaveClientIntake } from "@/app/therapist/clients/[slug]/actions";
@@ -307,6 +308,7 @@ export function LeadDetailCards({
     IntakeStaffNameOptions | undefined
   >(staffOptionsProp);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [removeCardId, setRemoveCardId] = useState<string | null>(null);
 
   const layout = useMemo(
     () => normalizeAkteCardLayout(data.card_layout, data.custom_cards),
@@ -444,7 +446,6 @@ export function LeadDetailCards({
   };
 
   const removeCustomCard = (id: string) => {
-    if (!window.confirm("Feld entfernen?")) return;
     const nextLayout: Layout = [
       layout[0].filter((x) => x !== `custom:${id}`),
       layout[1].filter((x) => x !== `custom:${id}`),
@@ -1046,7 +1047,7 @@ export function LeadDetailCards({
                             <button
                               type="button"
                               onClick={() =>
-                                removeCustomCard(meta.removeCustomId!)
+                                setRemoveCardId(meta.removeCustomId!)
                               }
                               className="rounded-lg px-1.5 py-1 text-[10px] text-white/35 hover:text-red-300"
                               title="Entfernen"
@@ -1218,6 +1219,21 @@ export function LeadDetailCards({
           </div>
         </div>
       ) : null}
+
+      <ConfirmModal
+        open={Boolean(removeCardId)}
+        title="Feld entfernen?"
+        message="Dieses Feld wird aus der Akte entfernt."
+        confirmLabel="Entfernen"
+        cancelLabel="Abbrechen"
+        danger
+        onCancel={() => setRemoveCardId(null)}
+        onConfirm={() => {
+          if (!removeCardId) return;
+          removeCustomCard(removeCardId);
+          setRemoveCardId(null);
+        }}
+      />
     </div>
   );
 }

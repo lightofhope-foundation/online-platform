@@ -30,6 +30,12 @@ export function TherapistClientTiles({ clientId }: { clientId: string }) {
       icon: <CalendarIcon size={24} />,
     },
     {
+      title: "Sitzungsaufnahmen",
+      description: "Übersicht: hochgeladene und fehlende Aufnahmen für diesen Klienten.",
+      href: `${base}#sitzungsaufnahmen`,
+      icon: <VideosIcon size={24} />,
+    },
+    {
       title: "Therapiepfad / Überbegriff",
       description: "Kategorie und Board-Reihenfolge anpassen.",
       icon: <UsersIcon size={24} />,

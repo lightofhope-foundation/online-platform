@@ -66,10 +66,14 @@ export function VideoThumbnailPreview({
       {storageUrl ? (
         <>
           <video
-            src={storageUrl}
+            src={`${storageUrl}#t=0.1`}
             muted
             playsInline
             preload="metadata"
+            onLoadedMetadata={(e) => {
+              const el = e.currentTarget;
+              if (el.currentTime < 0.05) el.currentTime = 0.1;
+            }}
             className="h-full w-full object-cover"
           />
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">

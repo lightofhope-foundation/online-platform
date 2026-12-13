@@ -51,6 +51,7 @@ export const adminNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/admin" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/admin/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/admin/leads" },
+  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/admin/alle-leads" },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -80,6 +81,7 @@ export const adminNavItems: NavItem[] = [
     href: "/admin/lead-vault",
     hidden: !SOFT_RELEASE.leadVaultNav,
   },
+  { name: "Team", icon: <UsersIcon size={18} />, href: "/admin/team" },
   { name: "Kurse verwalten", icon: <CoursesManageIcon size={18} />, href: "/admin/videos" },
   {
     name: "Feedback",
@@ -94,6 +96,8 @@ export const therapistNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/therapist" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/therapist/all-clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/therapist/leads" },
+  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/therapist/alle-leads" },
+  { name: "Meine Leads", icon: <UsersIcon size={18} />, href: "/therapist/meine-leads" },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -105,6 +109,7 @@ export const therapistNavItems: NavItem[] = [
     href: "/therapist/orbit",
     hidden: !SOFT_RELEASE.orbitNav,
   },
+  { name: "Team", icon: <UsersIcon size={18} />, href: "/therapist/team" },
   { name: "Einstellungen", icon: <SettingsIcon size={18} />, href: "/therapist/settings" },
 ];
 
@@ -112,6 +117,7 @@ export const setterNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/setter" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/setter/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/setter/leads" },
+  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/setter/alle-leads" },
   {
     name: "Pipeline",
     icon: <UsersIcon size={18} />,
@@ -124,22 +130,22 @@ export const setterNavItems: NavItem[] = [
     href: "/setter/users",
     hidden: !SOFT_RELEASE.notionOpenLeads,
   },
-  {
-    name: "Neuer Lead",
-    icon: <UsersIcon size={18} />,
-    href: "/setter/leads/new",
-    hidden: !SOFT_RELEASE.manualLeadCreate,
-  },
+  { name: "Team", icon: <UsersIcon size={18} />, href: "/setter/team" },
   { name: "Einstellungen", icon: <SettingsIcon size={18} />, href: "/setter/settings" },
 ];
 
-/** Erstgesprächler Softlaunch: Leads (+ Sync) / Klienten — keine Pipeline */
+/** Erstgesprächler Softlaunch: Überblick / Meine Leads / Klienten */
 export const erstgespraechlerNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/setter/eg" },
   {
-    name: "Leads",
+    name: "Meine Leads",
     icon: <UsersIcon size={18} />,
-    href: "/setter/eg",
+    href: "/setter/eg/meine-leads",
+  },
+  {
+    name: "Alle Leads",
+    icon: <UsersIcon size={18} />,
+    href: "/setter/eg/alle-leads",
   },
   {
     name: "Pipeline",
@@ -152,6 +158,7 @@ export const erstgespraechlerNavItems: NavItem[] = [
     icon: <UsersIcon size={18} />,
     href: "/setter/eg/clients",
   },
+  { name: "Team", icon: <UsersIcon size={18} />, href: "/setter/eg/team" },
   {
     name: "Einstellungen",
     icon: <SettingsIcon size={18} />,
@@ -166,8 +173,15 @@ export const teamleadNavItems: NavItem[] = [
     icon: <TherapyIcon size={18} />,
     href: "/teamlead/team",
   },
+  { name: "Team", icon: <UsersIcon size={18} />, href: "/teamlead/loh-team" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/teamlead/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/teamlead/leads" },
+  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/teamlead/alle-leads" },
+  {
+    name: "Meine Leads",
+    icon: <UsersIcon size={18} />,
+    href: "/teamlead/meine-leads",
+  },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -184,6 +198,11 @@ export const teamleadNavItems: NavItem[] = [
     icon: <UsersIcon size={18} />,
     href: "/setter",
     hidden: true,
+  },
+  {
+    name: "Einstellungen",
+    icon: <SettingsIcon size={18} />,
+    href: "/teamlead/settings",
   },
 ];
 
@@ -222,6 +241,7 @@ export function isNavItemActive(
 
   if (area === "admin") {
     if (href === "/admin") return pathname === "/admin";
+    if (href === "/setter/leads/new") return pathname === "/setter/leads/new";
     if (href === "/setter/leadboard") return pathname.startsWith("/setter/leadboard");
     if (href === "/setter/users") {
       return (
@@ -234,6 +254,19 @@ export function isNavItemActive(
   if (area === "therapist") {
     if (href === "/therapist") return pathname === "/therapist";
     if (href === "/therapist/settings") return pathname.startsWith("/therapist/settings");
+    if (href === "/therapist/leads/new") return pathname === "/therapist/leads/new";
+    if (href === "/therapist/leads") {
+      return (
+        pathname.startsWith("/therapist/leads") &&
+        pathname !== "/therapist/leads/new"
+      );
+    }
+    if (href === "/therapist/alle-leads") {
+      return pathname.startsWith("/therapist/alle-leads");
+    }
+    if (href === "/therapist/meine-leads") {
+      return pathname.startsWith("/therapist/meine-leads");
+    }
     if (href === "/therapist/clients") {
       return (
         pathname.startsWith("/therapist/clients") &&
@@ -245,6 +278,21 @@ export function isNavItemActive(
 
   if (area === "setter") {
     if (href === "/setter") return pathname === "/setter";
+    if (href === "/setter/eg") {
+      return pathname === "/setter/eg";
+    }
+    if (href === "/setter/eg/meine-leads") {
+      return pathname.startsWith("/setter/eg/meine-leads");
+    }
+    if (href === "/setter/eg/alle-leads") {
+      return pathname.startsWith("/setter/eg/alle-leads");
+    }
+    if (href === "/setter/alle-leads") {
+      return pathname.startsWith("/setter/alle-leads");
+    }
+    if (href === "/setter/eg/clients") {
+      return pathname.startsWith("/setter/eg/clients");
+    }
     if (href === "/setter/settings") return pathname.startsWith("/setter/settings");
     if (href === "/setter/leadboard") return pathname.startsWith("/setter/leadboard");
     if (href === "/setter/leads/new") return pathname === "/setter/leads/new";
@@ -259,6 +307,19 @@ export function isNavItemActive(
 
   if (area === "teamlead") {
     if (href === "/teamlead") return pathname === "/teamlead";
+    if (href === "/teamlead/meine-leads") {
+      return pathname.startsWith("/teamlead/meine-leads");
+    }
+    if (href === "/teamlead/alle-leads") {
+      return pathname.startsWith("/teamlead/alle-leads");
+    }
+    if (href === "/teamlead/loh-team") {
+      return pathname.startsWith("/teamlead/loh-team");
+    }
+    if (href === "/teamlead/settings") {
+      return pathname.startsWith("/teamlead/settings");
+    }
+    if (href === "/setter/leads/new") return pathname === "/setter/leads/new";
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 

@@ -224,8 +224,8 @@ export default async function SetterClientDetailPage({
     isSetter && canAssignTherapist(pipelineStatus);
   const showTherapistSection = showTherapistAssign || showTherapistAssignSetter;
 
-  const backHref = egView ? "/setter/eg" : "/setter/leads";
-  const backLabel = egView ? "← Zugewiesene Leads" : "← Leads";
+  const backHref = egView ? "/setter/eg/meine-leads" : "/setter/leads";
+  const backLabel = egView ? "← Meine Leads" : "← Leads";
   const detailQuery = egView ? "?view=eg" : "";
 
   return (
@@ -287,7 +287,7 @@ export default async function SetterClientDetailPage({
         <LeadLifecycleActions clientUserId={profile.user_id} />
       ) : null}
 
-      {isSetter && pipelineStatus === "lead" ? (
+      {(isSetter || isEg) && pipelineStatus === "lead" ? (
         <Suspense
           fallback={
             <div className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]" />

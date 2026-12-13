@@ -420,7 +420,33 @@ export async function therapistClearSessionRecording(
   clientId: string,
   sessionId: string
 ) {
-  const { supabase, clientId: resolvedClientId } = await checkTherapistClientAccess(clientId);
+  const { supabase, clientId: resolvedClientId, userId } =
+    await checkTherapistClientAccess(clientId);
+
+  const { data: session } = await supabase
+    .from("therapy_sessions")
+    .select("recording_bunny_video_id, client_user_id")
+    .eq("id", sessionId)
+    .maybeSingle();
+
+  if (session?.client_user_id === userId && session.recording_bunny_video_id) {
+    const { isStorageRecordingRef, storagePathFromRecordingRef, buildSessionRecordingArchivePath } =
+      await import("@/lib/sessionRecordingStorage");
+    const { isBunnyStorageConfigured, moveBunnyStorageFile } = await import(
+      "@/lib/bunnyStorage"
+    );
+    const ref = session.recording_bunny_video_id.trim();
+    if (isStorageRecordingRef(ref) && isBunnyStorageConfigured()) {
+      const fromPath = storagePathFromRecordingRef(ref);
+      if (fromPath) {
+        await moveBunnyStorageFile(
+          fromPath,
+          buildSessionRecordingArchivePath(fromPath)
+        );
+      }
+    }
+  }
+
   await setTherapySessionRecording(supabase, sessionId, null, null);
   revalidateTherapySessionPaths(resolvedClientId);
   return { ok: true as const };

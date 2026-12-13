@@ -2,7 +2,6 @@ import Link from "next/link";
 import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
-import { SOFT_RELEASE } from "@/lib/softRelease";
 
 export const dynamic = "force-dynamic";
 
@@ -27,14 +26,6 @@ export default async function TeamleadLeadsPage() {
             Suche und Pagination (10 pro Seite) — ohne Therapeuten-Gruppierung.
           </p>
         </div>
-        {SOFT_RELEASE.manualLeadCreate ? (
-          <Link
-            href="/setter/leads/new"
-            className="rounded-full bg-[#63eca9] px-5 py-2 text-sm font-medium text-black"
-          >
-            + Neuer Lead
-          </Link>
-        ) : null}
       </div>
 
       <StaffDirectoryList

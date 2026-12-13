@@ -23,7 +23,7 @@ export function SetterHomeTiles() {
           key: "new-lead",
           title: "Neuer Lead",
           description: "Lead anlegen (noch kein Klient, kein Therapeut)",
-          href: "/setter/leads/new",
+          href: "/setter/leads",
         },
       ]}
     />

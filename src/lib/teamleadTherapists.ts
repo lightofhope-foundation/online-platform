@@ -93,13 +93,35 @@ export async function loadTeamleadTherapistSummaries(
 export async function loadAllTherapistSummaries(
   supabase: SupabaseClient
 ): Promise<TeamTherapistSummary[]> {
-  const { data: therapists } = await supabase
-    .from("profiles")
-    .select("user_id, first_name, last_name, display_alias")
-    .eq("role", "therapist")
-    .order("first_name");
+  const [{ data: primaryTherapists }, { data: extraRows }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("user_id, first_name, last_name, display_alias")
+      .eq("role", "therapist"),
+    supabase.from("profile_extra_roles").select("user_id").eq("role", "therapist"),
+  ]);
 
-  const therapistIds = (therapists ?? []).map((t) => t.user_id);
+  const therapists = [...(primaryTherapists ?? [])];
+  const seen = new Set(therapists.map((t) => t.user_id));
+  const extraIds = (extraRows ?? [])
+    .map((row) => row.user_id)
+    .filter((id) => !seen.has(id));
+  if (extraIds.length > 0) {
+    const { data: extraProfiles } = await supabase
+      .from("profiles")
+      .select("user_id, first_name, last_name, display_alias")
+      .in("user_id", extraIds);
+    for (const profile of extraProfiles ?? []) {
+      if (seen.has(profile.user_id)) continue;
+      seen.add(profile.user_id);
+      therapists.push(profile);
+    }
+  }
+  therapists.sort((a, b) =>
+    therapistDisplayName(a).localeCompare(therapistDisplayName(b), "de")
+  );
+
+  const therapistIds = therapists.map((t) => t.user_id);
   if (therapistIds.length === 0) return [];
 
   const counts = await countActiveClientsByTherapist(supabase, therapistIds);

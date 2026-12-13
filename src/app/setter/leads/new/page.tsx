@@ -1,25 +1,25 @@
-import Link from "next/link";
-import { SetterCreateClientForm } from "@/components/setter/SetterCreateClientForm";
-import { checkSetterAccess } from "@/lib/checkSetterAccess";
+import { redirect } from "next/navigation";
+import { getAuthUserFromCookie } from "@/lib/supabaseServer";
+import {
+  getUserPortalRoles,
+  userHasPortalRole,
+} from "@/lib/userRoles";
 
-export const dynamic = "force-dynamic";
-
-export default async function SetterNewLeadPage() {
-  await checkSetterAccess();
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <Link href="/setter/leads" className="text-sm text-[#63eca9] hover:underline">
-          ← Zurück zu Leads
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold">Neuen Lead anlegen</h1>
-        <p className="mt-1 text-sm text-white/60">
-          Noch kein Klient — Therapeut-Zuweisung erst nach Umwandlung durch den
-          Erstgesprächler.
-        </p>
-      </div>
-      <SetterCreateClientForm />
-    </div>
-  );
+/** Alter Direktlink → Leads-Liste (Anlage ist das Plus-Popup). */
+export default async function SetterNewLeadRedirect() {
+  const user = await getAuthUserFromCookie();
+  if (!user) redirect("/login");
+  const roles = await getUserPortalRoles(user.id);
+  if (userHasPortalRole(roles, "admin")) redirect("/admin/leads");
+  if (userHasPortalRole(roles, "teamlead")) redirect("/teamlead/leads");
+  if (
+    userHasPortalRole(roles, "therapist") &&
+    !userHasPortalRole(roles, "erstgespraechler")
+  ) {
+    redirect("/therapist/leads");
+  }
+  if (userHasPortalRole(roles, "erstgespraechler")) {
+    redirect("/setter/eg/meine-leads");
+  }
+  redirect("/setter/leads");
 }

@@ -116,6 +116,35 @@ export const PlayIcon: React.FC<IconProps> = ({ size = 18, className = '' }) => 
   </svg>
 );
 
+export function CopyIcon({ className, size = 16 }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path
+        d="M5.5 2.5H11.5C12.328 2.5 13 3.172 13 4V10.5"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+      />
+      <rect
+        x="3"
+        y="5.5"
+        width="8.5"
+        height="8.5"
+        rx="1.25"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+    </svg>
+  );
+}
+
 export const HamburgerIcon = withIcon(
   "M0 8H12V6.66667H0V8ZM0 4.66667H12V3.33333H0V4.66667ZM0 0V1.33333H12V0H0Z",
   "0 0 12 8"

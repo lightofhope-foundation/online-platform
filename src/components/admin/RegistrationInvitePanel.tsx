@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import {
   getRegistrationInviteCode,
   regenerateRegistrationInviteCode,
@@ -20,6 +21,7 @@ export function RegistrationInvitePanel({
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
 
   const copyCode = async () => {
     try {
@@ -45,19 +47,13 @@ export function RegistrationInvitePanel({
   };
 
   const regenerate = () => {
-    if (
-      !confirm(
-        "Neuen Code erzeugen? Der aktuelle Code funktioniert danach nicht mehr."
-      )
-    ) {
-      return;
-    }
     startTransition(async () => {
       setMessage(null);
       const result = await regenerateRegistrationInviteCode();
       if (result.ok) {
         setCode(result.code);
         setUpdatedAt(new Date().toISOString());
+        setConfirmRegenerate(false);
         setMessage("Neuer Registrierungscode wurde erzeugt.");
       } else {
         setMessage(result.error);
@@ -93,7 +89,7 @@ export function RegistrationInvitePanel({
         </button>
         <button
           type="button"
-          onClick={regenerate}
+          onClick={() => setConfirmRegenerate(true)}
           disabled={pending}
           className="rounded-full bg-[#63eca9] px-4 py-2 text-sm font-medium text-black transition hover:bg-[#53e0b6] disabled:opacity-50"
         >
@@ -113,6 +109,20 @@ export function RegistrationInvitePanel({
         <p className="mt-2 text-xs text-white/40">Zuletzt geändert: {updatedLabel}</p>
       )}
       {message && <p className="mt-2 text-sm text-[#63eca9]">{message}</p>}
+
+      <ConfirmModal
+        open={confirmRegenerate}
+        title="Neuen Code erzeugen?"
+        message="Der aktuelle Code funktioniert danach nicht mehr."
+        confirmLabel="Neuen Code erzeugen"
+        cancelLabel="Abbrechen"
+        danger
+        pending={pending}
+        onCancel={() => {
+          if (!pending) setConfirmRegenerate(false);
+        }}
+        onConfirm={regenerate}
+      />
     </div>
   );
 }

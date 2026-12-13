@@ -471,6 +471,30 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_channels: {
+        Row: {
+          slug: string
+          label: string
+          builtin: boolean
+          sort_order: number
+          created_at: string
+        }
+        Insert: {
+          slug: string
+          label: string
+          builtin?: boolean
+          sort_order?: number
+          created_at?: string
+        }
+        Update: {
+          slug?: string
+          label?: string
+          builtin?: boolean
+          sort_order?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
       platform_font_settings: {
         Row: {
           id: number
@@ -619,6 +643,7 @@ export type Database = {
           rp: boolean | null
           rp_select: string | null
           setter_names: string | null
+          source_channel: string | null
           status: string | null
           status_eg: string | null
           status_set: string | null
@@ -645,6 +670,7 @@ export type Database = {
           rp?: boolean | null
           rp_select?: string | null
           setter_names?: string | null
+          source_channel?: string | null
           status?: string | null
           status_eg?: string | null
           status_set?: string | null
@@ -671,6 +697,7 @@ export type Database = {
           rp?: boolean | null
           rp_select?: string | null
           setter_names?: string | null
+          source_channel?: string | null
           status?: string | null
           status_eg?: string | null
           status_set?: string | null
@@ -736,6 +763,10 @@ export type Database = {
           phone_number: string | null
           zoom_meeting_url: string | null
           calendly_url: string | null
+          team_profile_photo_url: string | null
+          team_tagline: string | null
+          therapy_slot_capacity: number | null
+          therapy_slot_notes: string | null
           updated_at: string
           user_id: string
         }
@@ -754,6 +785,10 @@ export type Database = {
           phone_number?: string | null
           zoom_meeting_url?: string | null
           calendly_url?: string | null
+          team_profile_photo_url?: string | null
+          team_tagline?: string | null
+          therapy_slot_capacity?: number | null
+          therapy_slot_notes?: string | null
           updated_at?: string
           user_id: string
         }
@@ -772,6 +807,10 @@ export type Database = {
           phone_number?: string | null
           zoom_meeting_url?: string | null
           calendly_url?: string | null
+          team_profile_photo_url?: string | null
+          team_tagline?: string | null
+          therapy_slot_capacity?: number | null
+          therapy_slot_notes?: string | null
           updated_at?: string
           user_id?: string
         }

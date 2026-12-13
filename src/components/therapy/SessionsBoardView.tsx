@@ -13,8 +13,10 @@ import {
   hexToRgba,
   resolveSpecialAccent,
 } from "@/lib/specialSessionUi";
+import { VideoThumbnailPreview } from "@/components/dashboard/VideoThumbnailPreview";
 import { SessionNoteComposer } from "@/components/therapy/SessionNoteComposer";
 import { SessionPrivateNoteCard } from "@/components/therapy/SessionPrivateNoteCard";
+import { BunnyVideoModal } from "@/components/video/BunnyVideoModal";
 
 const DEFAULT_TITLE_STYLE: SessionNoteTitleStyle = {
   color: "#ffffff",
@@ -25,10 +27,17 @@ const DEFAULT_TITLE_STYLE: SessionNoteTitleStyle = {
 type Props = {
   sessions: TherapySessionWithNotes[];
   canWrite: boolean;
+  bunnyLibraryId?: string;
   onOpenSession: (sessionId: string) => void;
   onAddPrivateNote: (sessionId: string, html: string) => Promise<void>;
   onUpdatePrivateNote?: (noteId: string, html: string) => Promise<void>;
   onDeletePrivateNote?: (noteId: string) => Promise<void>;
+};
+
+type ActiveRecording = {
+  bunnyVideoId: string;
+  title: string;
+  subtitle?: string;
 };
 
 function privateNotesOf(session: TherapySessionWithNotes) {
@@ -42,11 +51,15 @@ function privateNotesOf(session: TherapySessionWithNotes) {
 export function SessionsBoardView({
   sessions,
   canWrite,
+  bunnyLibraryId = "",
   onOpenSession,
   onAddPrivateNote,
   onUpdatePrivateNote,
   onDeletePrivateNote,
 }: Props) {
+  const [activeRecording, setActiveRecording] = useState<ActiveRecording | null>(
+    null
+  );
   const [composerFor, setComposerFor] = useState<string | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -153,6 +166,47 @@ export function SessionsBoardView({
                     {session.released_to_client ? " · freigegeben" : ""}
                   </p>
                 </button>
+                {session.recording_bunny_video_id?.trim() ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const label = formatTherapySessionLabel(
+                        session.session_number,
+                        session.topic,
+                        session.is_special
+                      );
+                      const recTitle = session.recording_title?.trim();
+                      setActiveRecording({
+                        bunnyVideoId: session.recording_bunny_video_id!,
+                        title: recTitle || `${label} — Aufnahme`,
+                        subtitle:
+                          recTitle && recTitle.toLowerCase() !== label.toLowerCase()
+                            ? recTitle
+                            : undefined,
+                      });
+                    }}
+                    className="mt-2 flex w-full items-center gap-2 rounded-lg border border-[#63eca9]/25 bg-[#63eca9]/8 p-1.5 text-left hover:border-[#63eca9]/50 hover:bg-[#63eca9]/12"
+                  >
+                    <VideoThumbnailPreview
+                      bunnyVideoId={session.recording_bunny_video_id}
+                      title={formatTherapySessionLabel(
+                        session.session_number,
+                        session.topic,
+                        session.is_special
+                      )}
+                      className="h-10 w-16"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-medium text-white">
+                        {session.recording_title?.trim() || "Aufnahme"}
+                      </span>
+                      <span className="text-[11px] text-[#63eca9]/85">
+                        Aufzeichnung hochgeladen · Abspielen
+                      </span>
+                    </span>
+                  </button>
+                ) : null}
               </header>
 
               <div className="flex flex-1 flex-col gap-2 p-2.5">
@@ -259,6 +313,17 @@ export function SessionsBoardView({
           );
         })}
       </div>
+
+      {activeRecording ? (
+        <BunnyVideoModal
+          open
+          onClose={() => setActiveRecording(null)}
+          bunnyLibraryId={bunnyLibraryId}
+          bunnyVideoId={activeRecording.bunnyVideoId}
+          title={activeRecording.title}
+          subtitle={activeRecording.subtitle}
+        />
+      ) : null}
     </div>
   );
 }

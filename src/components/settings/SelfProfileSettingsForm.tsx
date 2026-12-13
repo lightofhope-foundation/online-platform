@@ -5,6 +5,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
 import { updateProfileSelfSettings } from "@/app/actions/profileSelfSettings";
 import { formatDisplayName } from "@/lib/formatDisplayName";
 import { ProfileSelfSettingsFields } from "./ProfileSelfSettingsFields";
+import { TeamSteckbriefFields } from "./TeamSteckbriefFields";
 
 type SelfProfileSettingsFormProps = {
   allowedRoles: Array<"admin" | "therapist" | "client">;
@@ -24,6 +25,14 @@ export function SelfProfileSettingsForm({
   const [displayName, setDisplayName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [suggestion, setSuggestion] = useState("");
+  const [email, setEmail] = useState<string | null>(null);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [teamTagline, setTeamTagline] = useState("");
+  const [teamProfilePhotoUrl, setTeamProfilePhotoUrl] = useState("");
+  const [therapySlotCapacity, setTherapySlotCapacity] = useState("");
+  const [therapySlotNotes, setTherapySlotNotes] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +49,7 @@ export function SelfProfileSettingsForm({
         const { data, error: fetchError } = await supabase
           .from("profiles")
           .select(
-            "client_id, role, first_name, last_name, display_alias, phone_number"
+            "client_id, role, first_name, last_name, date_of_birth, display_alias, phone_number, team_tagline, team_profile_photo_url, therapy_slot_capacity, therapy_slot_notes"
           )
           .eq("user_id", user.id)
           .maybeSingle();
@@ -57,8 +66,20 @@ export function SelfProfileSettingsForm({
 
         if (!cancelled) {
           setClientId(data.client_id);
+          setEmail(user.email ?? null);
           setDisplayName(data.display_alias ?? "");
           setPhoneNumber(data.phone_number ?? "");
+          setFirstName(data.first_name ?? "");
+          setLastName(data.last_name ?? "");
+          setDateOfBirth(data.date_of_birth ?? "");
+          setTeamTagline(data.team_tagline ?? "");
+          setTeamProfilePhotoUrl(data.team_profile_photo_url ?? "");
+          setTherapySlotCapacity(
+            data.therapy_slot_capacity != null
+              ? String(data.therapy_slot_capacity)
+              : ""
+          );
+          setTherapySlotNotes(data.therapy_slot_notes ?? "");
           setSuggestion(
             formatDisplayName(data.first_name, data.last_name, user.email)
           );
@@ -85,6 +106,15 @@ export function SelfProfileSettingsForm({
         await updateProfileSelfSettings({
           displayName,
           phoneNumber,
+          firstName,
+          lastName,
+          dateOfBirth,
+          teamTagline,
+          teamProfilePhotoUrl,
+          therapySlotCapacity: therapySlotCapacity.trim()
+            ? Number(therapySlotCapacity)
+            : null,
+          therapySlotNotes,
         });
         setMessage("Gespeichert");
       } catch (err) {
@@ -131,6 +161,27 @@ export function SelfProfileSettingsForm({
         onPhoneNumberChange={setPhoneNumber}
         displayNameSuggestion={suggestion}
       />
+
+      {allowedRoles.includes("admin") ? (
+        <TeamSteckbriefFields
+          idPrefix={`${idPrefix}-team`}
+          email={email}
+          firstName={firstName}
+          lastName={lastName}
+          dateOfBirth={dateOfBirth}
+          teamTagline={teamTagline}
+          teamProfilePhotoUrl={teamProfilePhotoUrl}
+          onFirstNameChange={setFirstName}
+          onLastNameChange={setLastName}
+          onDateOfBirthChange={setDateOfBirth}
+          onTeamTaglineChange={setTeamTagline}
+          onTeamProfilePhotoUrlChange={setTeamProfilePhotoUrl}
+          therapySlotCapacity={therapySlotCapacity}
+          therapySlotNotes={therapySlotNotes}
+          onTherapySlotCapacityChange={setTherapySlotCapacity}
+          onTherapySlotNotesChange={setTherapySlotNotes}
+        />
+      ) : null}
 
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
       {message ? <p className="text-sm text-[#63eca9]">{message}</p> : null}

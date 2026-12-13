@@ -144,11 +144,19 @@ async function fetchNotionPagesFromDb(
 }
 
 async function fetchNotionPages(token: string): Promise<{
-  pages: NonNullable<NotionQueryResult["results"]>;
+  pages: Array<
+    NonNullable<NotionQueryResult["results"]>[number] & {
+      __source_channel?: "bark" | "google" | "meta";
+    }
+  >;
   truncated: boolean;
   error: string | null;
 }> {
-  const pages: NonNullable<NotionQueryResult["results"]> = [];
+  const pages: Array<
+    NonNullable<NotionQueryResult["results"]>[number] & {
+      __source_channel?: "bark" | "google" | "meta";
+    }
+  > = [];
   let truncated = false;
   const errors: string[] = [];
 
@@ -158,7 +166,9 @@ async function fetchNotionPages(token: string): Promise<{
       errors.push(part.error);
       continue;
     }
-    pages.push(...part.pages);
+    for (const page of part.pages) {
+      pages.push({ ...page, __source_channel: source.channel });
+    }
     if (part.truncated) truncated = true;
   }
 
@@ -205,6 +215,7 @@ async function upsertContacts(rows: PipelineContactMapped[]) {
         notion_last_edited: r.notion_last_edited,
         notion_created_at: r.notion_created_at,
         archived: r.archived,
+        source_channel: r.source_channel,
         synced_at: syncedAt,
       })),
       { onConflict: "notion_page_id" }
@@ -303,7 +314,7 @@ export async function provisionLeadsFromNotionRp(opts?: {
   const { data: pending, error } = await admin
     .from("notion_pipeline_contacts")
     .select(
-      "notion_page_id, name, email, phone, therapieart, infotext, eg_names, setter_names, rp, rp_select, terminated_at, credits, status, status_set, status_eg, loh_user_id, notion_last_edited"
+      "notion_page_id, name, email, phone, therapieart, infotext, eg_names, setter_names, rp, rp_select, terminated_at, credits, status, status_set, status_eg, source_channel, loh_user_id, notion_last_edited"
     )
     .is("loh_user_id", null)
     .eq("archived", false)
@@ -348,6 +359,12 @@ export async function provisionLeadsFromNotionRp(opts?: {
         sideNote: pageExtras.commentsText || null,
         freeNotes: pageExtras.bodyText || null,
         address: pageExtras.addressHint || null,
+        leadChannel:
+          row.source_channel === "google" ||
+          row.source_channel === "meta" ||
+          row.source_channel === "bark"
+            ? row.source_channel
+            : "bark",
         rpSetAt: row.notion_last_edited,
         actorId: null,
         source: "notion_rp_sync",
@@ -609,6 +626,7 @@ export async function createLohLeadFromRpContact(input: {
   sideNote?: string | null;
   freeNotes?: string | null;
   address?: string | null;
+  leadChannel?: "bark" | "google" | "meta" | null;
   /** Notion last_edited when RP was seen — for Historie */
   rpSetAt?: string | null;
   actorId: string | null;
@@ -651,6 +669,9 @@ export async function createLohLeadFromRpContact(input: {
     if (input.sideNote && !prev.side_note) patch.side_note = input.sideNote;
     if (input.freeNotes && !prev.free_notes) patch.free_notes = input.freeNotes;
     if (input.address && !prev.address) patch.address = input.address;
+    if (input.leadChannel && !prev.lead_channel) {
+      patch.lead_channel = input.leadChannel;
+    }
 
     const updates: Record<string, unknown> = {
       intake_data: patch as Json,
@@ -756,6 +777,7 @@ export async function createLohLeadFromRpContact(input: {
     side_note: input.sideNote || prev.side_note,
     free_notes: input.freeNotes || prev.free_notes,
     address: input.address || prev.address,
+    lead_channel: input.leadChannel || prev.lead_channel || "bark",
     source: prev.source ?? input.source,
   } as unknown as Json;
 
@@ -1065,7 +1087,9 @@ export async function syncNotionPipeline(opts?: {
     const { pages, truncated, error } = await fetchNotionPages(token);
     if (error) throw new Error(error);
 
-    const mapped = pages.map(mapNotionPageToContact);
+    const mapped = pages.map((page) =>
+      mapNotionPageToContact(page, page.__source_channel ?? "bark")
+    );
     await upsertContacts(mapped);
 
     let clientsProvisioned = 0;

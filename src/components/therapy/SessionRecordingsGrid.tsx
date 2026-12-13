@@ -5,6 +5,7 @@ import Link from "next/link";
 import { VideoThumbnailPreview } from "@/components/dashboard/VideoThumbnailPreview";
 import { PlayIcon } from "@/components/icons/Icons";
 import { BunnyVideoModal } from "@/components/video/BunnyVideoModal";
+import { isStorageRecordingRef } from "@/lib/sessionRecordingStorage";
 import {
   formatTherapySessionLabel,
   type TherapySessionRow,
@@ -24,6 +25,13 @@ export type SessionRecordingCard = Pick<
 type SessionRecordingsGridProps = {
   sessions: SessionRecordingCard[];
   bunnyLibraryId: string;
+  /**
+   * client: nur freigegebene Aufnahmen abspielbar (Klient-View).
+   * staff: alle vorhandenen Aufnahmen abspielbar; fehlende bleiben leer.
+   */
+  variant?: "client" | "staff";
+  /** Für Staff-Links in die Sitzungsakte */
+  clientId?: string;
 };
 
 type ActiveRecording = {
@@ -35,15 +43,21 @@ type ActiveRecording = {
 export function SessionRecordingsGrid({
   sessions,
   bunnyLibraryId,
+  variant = "client",
+  clientId,
 }: SessionRecordingsGridProps) {
   const [active, setActive] = useState<ActiveRecording | null>(null);
+  const isStaff = variant === "staff";
+  const slug = clientId?.toLowerCase() ?? "";
 
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {sessions.map((session) => {
           const hasRecording = Boolean(session.recording_bunny_video_id?.trim());
-          const canWatch = hasRecording && session.released_to_client;
+          const canWatch = isStaff
+            ? hasRecording
+            : hasRecording && session.released_to_client;
           const sessionLabel = formatTherapySessionLabel(
             session.session_number,
             session.topic,
@@ -63,9 +77,19 @@ export function SessionRecordingsGrid({
             });
           };
 
-          const sessionHref = session.is_special
-            ? `/sitzungen?session=${session.id}`
-            : `/sitzungen?sitzung=${session.session_number}`;
+          const sessionHref = isStaff
+            ? `/therapist/clients/${slug}/sitzungen?session=${session.id}`
+            : session.is_special
+              ? `/sitzungen?session=${session.id}`
+              : `/sitzungen?sitzung=${session.session_number}`;
+
+          const statusLabel = !hasRecording
+            ? "Fehlt"
+            : !session.released_to_client
+              ? isStaff
+                ? "Nicht freigegeben"
+                : "Gesperrt"
+              : "Freigegeben";
 
           return (
             <article
@@ -78,7 +102,7 @@ export function SessionRecordingsGrid({
                   : "border-white/10 bg-white/[0.03]"
               }`}
             >
-              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                 <span
                   className={`text-sm font-semibold leading-snug ${
                     canWatch
@@ -90,55 +114,81 @@ export function SessionRecordingsGrid({
                 >
                   {sessionLabel}
                 </span>
-                {!session.released_to_client && (
-                  <span className="text-[10px] uppercase tracking-wide text-white/35">
-                    Gesperrt
-                  </span>
-                )}
+                <span
+                  className={`shrink-0 text-[10px] uppercase tracking-wide ${
+                    hasRecording && session.released_to_client
+                      ? "text-[#63eca9]/80"
+                      : hasRecording
+                        ? "text-amber-300/80"
+                        : "text-white/35"
+                  }`}
+                >
+                  {statusLabel}
+                </span>
               </div>
 
               <div className="flex flex-1 flex-col gap-3 p-4">
-                {canWatch ? (
+                {canWatch && session.recording_bunny_video_id ? (
                   <>
-                    {showRecordingTitle && (
-                      <p className="text-xs text-white/50">{recordingTitle}</p>
-                    )}
-
-                    <VideoThumbnailPreview
-                      bunnyVideoId={session.recording_bunny_video_id}
-                      title={sessionLabel}
-                      href={
-                        session.is_special
-                          ? sessionHref
-                          : `/sitzungsaufnahmen/${session.session_number}`
-                      }
-                      className="aspect-video w-full"
-                    />
-
-                    <div className="mt-auto flex flex-col gap-2">
-                      <Link
-                        href={sessionHref}
-                        className="inline-flex justify-center rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white/80 hover:bg-white/[0.08]"
-                      >
-                        Zur Sitzung
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={openPlayer}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#63eca9]/40 bg-[#63eca9]/15 px-3 py-2 text-sm text-[#63eca9] hover:bg-[#63eca9]/25"
-                      >
-                        <PlayIcon size={16} />
-                        hier abspielen
-                      </button>
+                    <div className="flex items-start gap-3">
+                      <VideoThumbnailPreview
+                        bunnyVideoId={session.recording_bunny_video_id}
+                        title={sessionLabel}
+                        onPlay={openPlayer}
+                        className="h-16 w-28 shrink-0 cursor-pointer"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium leading-snug text-white">
+                          {recordingTitle || `${sessionLabel} — Aufnahme`}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#63eca9]/85">
+                          Aufzeichnung hochgeladen
+                        </p>
+                        <p className="truncate font-mono text-[11px] text-white/40">
+                          {isStorageRecordingRef(session.recording_bunny_video_id)
+                            ? "Bunny Storage"
+                            : "Bunny Stream"}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={openPlayer}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#63eca9]/40 bg-[#63eca9]/15 px-3 py-1.5 text-xs text-[#63eca9] hover:bg-[#63eca9]/25"
+                          >
+                            <PlayIcon size={14} />
+                            Ansehen
+                          </button>
+                          <Link
+                            href={
+                              isStaff
+                                ? sessionHref
+                                : session.is_special
+                                  ? sessionHref
+                                  : `/sitzungsaufnahmen/${session.session_number}`
+                            }
+                            className="inline-flex items-center rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/70 hover:bg-white/5"
+                          >
+                            Zur Sitzung
+                          </Link>
+                        </div>
+                      </div>
                     </div>
                   </>
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center">
                     <p className="text-sm text-white/35">
-                      {hasRecording && !session.released_to_client
+                      {hasRecording && !session.released_to_client && !isStaff
                         ? "Aufnahme wird freigegeben, sobald Ihr Therapeut die Sitzung freischaltet."
                         : "Noch keine Aufnahme hinterlegt."}
                     </p>
+                    {isStaff ? (
+                      <Link
+                        href={sessionHref}
+                        className="mt-3 text-xs text-[#63eca9] hover:underline"
+                      >
+                        Zur Sitzung hochladen →
+                      </Link>
+                    ) : null}
                   </div>
                 )}
               </div>

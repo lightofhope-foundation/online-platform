@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import type { RegistrationFieldDefinition } from "@/lib/registrationFields";
 import {
   createRegistrationField,
@@ -20,6 +21,8 @@ export function RegistrationFieldsEditor({
   const [newRequired, setNewRequired] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [deleteField, setDeleteField] =
+    useState<RegistrationFieldDefinition | null>(null);
 
   const reloadFromServer = async () => {
     const { listRegistrationFields } = await import(
@@ -79,12 +82,18 @@ export function RegistrationFieldsEditor({
 
   const handleDelete = (field: RegistrationFieldDefinition) => {
     if (field.is_system) return;
-    if (!confirm(`Feld „${field.label}“ wirklich entfernen?`)) return;
+    setDeleteField(field);
+  };
+
+  const confirmDelete = () => {
+    const field = deleteField;
+    if (!field || field.is_system) return;
     startTransition(async () => {
       setMessage(null);
       const result = await deleteRegistrationField(field.id);
       if (result.ok) {
         setFields((prev) => prev.filter((f) => f.id !== field.id));
+        setDeleteField(null);
         setMessage("Feld entfernt.");
       } else {
         setMessage(result.error);
@@ -193,6 +202,24 @@ export function RegistrationFieldsEditor({
       </div>
 
       {message && <p className="text-sm text-[#63eca9]">{message}</p>}
+
+      <ConfirmModal
+        open={Boolean(deleteField)}
+        title="Feld entfernen?"
+        message={
+          deleteField
+            ? `Feld „${deleteField.label}“ wirklich entfernen?`
+            : ""
+        }
+        confirmLabel="Entfernen"
+        cancelLabel="Abbrechen"
+        danger
+        pending={pending}
+        onCancel={() => {
+          if (!pending) setDeleteField(null);
+        }}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

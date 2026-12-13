@@ -92,3 +92,64 @@ export function getBunnyStorageDirectUploadTarget(path: string): {
   };
 }
 
+/**
+ * Server-seitiges Verschieben (Bunny hat kein Rename): GET → PUT → DELETE.
+ * Streaming, damit große Sitzungsvideos nicht komplett in den RAM müssen.
+ */
+export async function moveBunnyStorageFile(
+  fromPath: string,
+  toPath: string
+): Promise<string> {
+  const { zone, accessKey, cdnHost } = getStorageConfig();
+  const from = fromPath.replace(/^\//, "");
+  const to = toPath.replace(/^\//, "");
+  if (!from || !to || from === to) {
+    throw new Error("Ungültige Archiv-Pfade");
+  }
+
+  const fromUrl = `https://storage.bunnycdn.com/${zone}/${from}`;
+  const toUrl = `https://storage.bunnycdn.com/${zone}/${to}`;
+
+  const src = await fetch(fromUrl, { headers: { AccessKey: accessKey } });
+  if (src.status === 404) {
+    return `https://${cdnHost}/${to}`;
+  }
+  if (!src.ok || !src.body) {
+    const text = await src.text().catch(() => "");
+    throw new Error(
+      `Bunny-Datei konnte nicht gelesen werden (${src.status}): ${text}`
+    );
+  }
+
+  const put = await fetch(toUrl, {
+    method: "PUT",
+    headers: {
+      AccessKey: accessKey,
+      "Content-Type": src.headers.get("content-type") || "application/octet-stream",
+    },
+    // Node fetch: streaming request body
+    body: src.body,
+    duplex: "half",
+  } as RequestInit);
+
+  if (!put.ok) {
+    const text = await put.text().catch(() => "");
+    throw new Error(
+      `Archiv-Upload fehlgeschlagen (${put.status}): ${text}`
+    );
+  }
+
+  const del = await fetch(fromUrl, {
+    method: "DELETE",
+    headers: { AccessKey: accessKey },
+  });
+  if (!del.ok && del.status !== 404) {
+    const text = await del.text().catch(() => "");
+    throw new Error(
+      `Original nach Archivieren nicht löschbar (${del.status}): ${text}`
+    );
+  }
+
+  return `https://${cdnHost}/${to}`;
+}
+

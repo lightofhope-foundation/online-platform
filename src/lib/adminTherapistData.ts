@@ -12,16 +12,21 @@ export type ClientOption = {
   label: string;
 };
 
+export type TherapistBoardClient = {
+  user_id: string;
+  client_id: string | null;
+  label: string;
+  detail_href: string | null;
+};
+
 export type TherapistWithClients = {
   user_id: string;
   label: string;
   email: string;
-  clients: {
-    user_id: string;
-    client_id: string | null;
-    label: string;
-    detail_href: string | null;
-  }[];
+  /** Aktive Therapie (nicht archiviert, pipeline client) */
+  clients: TherapistBoardClient[];
+  /** Therapie abgeschlossen (`archived_at`) */
+  completed: TherapistBoardClient[];
 };
 
 type ProfileRow = {
@@ -97,21 +102,27 @@ export async function fetchTherapistsWithClients(supabase: AdminClient): Promise
     .eq("role", "therapist")
     .order("created_at", { ascending: true });
 
-  const assignmentsByTherapist = new Map<string, string[]>();
+  const activeByTherapist = new Map<string, string[]>();
+  const completedByTherapist = new Map<string, string[]>();
   const therapistByClient = new Map<string, string | null>();
 
   const { data: allAssignments } = await supabase
     .from("clients")
-    .select("user_id, therapist_user_id")
+    .select("user_id, therapist_user_id, archived_at, pipeline_status")
     .is("deleted_at", null);
 
   (allAssignments ?? []).forEach((row) => {
     therapistByClient.set(row.user_id, row.therapist_user_id);
-    if (row.therapist_user_id) {
-      const list = assignmentsByTherapist.get(row.therapist_user_id) ?? [];
-      list.push(row.user_id);
-      assignmentsByTherapist.set(row.therapist_user_id, list);
-    }
+    if (!row.therapist_user_id) return;
+    const bucket = row.archived_at
+      ? completedByTherapist
+      : row.pipeline_status === "client"
+        ? activeByTherapist
+        : null;
+    if (!bucket) return;
+    const list = bucket.get(row.therapist_user_id) ?? [];
+    list.push(row.user_id);
+    bucket.set(row.therapist_user_id, list);
   });
 
   const { data: clientProfiles } = await supabase
@@ -123,9 +134,8 @@ export async function fetchTherapistsWithClients(supabase: AdminClient): Promise
     (clientProfiles ?? []).map((p) => [p.user_id, p as ProfileRow])
   );
 
-  const therapistsWithClients: TherapistWithClients[] = (therapists ?? []).map((t) => {
-    const clientUserIds = assignmentsByTherapist.get(t.user_id) ?? [];
-    const clients = clientUserIds
+  const mapClients = (ids: string[]): TherapistBoardClient[] =>
+    ids
       .map((uid) => clientByUserId.get(uid))
       .filter(Boolean)
       .map((p) => ({
@@ -136,18 +146,26 @@ export async function fetchTherapistsWithClients(supabase: AdminClient): Promise
           ? `/admin/users/${p!.client_id.toLowerCase()}`
           : null,
       }))
-      .sort((a, b) => (a.client_id ?? "").localeCompare(b.client_id ?? ""));
+      .sort((a, b) => a.label.localeCompare(b.label, "de"));
 
-    return {
-      user_id: t.user_id,
-      label: profileLabel(t as ProfileRow),
-      email: "—",
-      clients,
-    };
-  });
+  const therapistsWithClients: TherapistWithClients[] = (therapists ?? []).map((t) => ({
+    user_id: t.user_id,
+    label: profileLabel(t as ProfileRow),
+    email: "—",
+    clients: mapClients(activeByTherapist.get(t.user_id) ?? []),
+    completed: mapClients(completedByTherapist.get(t.user_id) ?? []),
+  }));
+
+  const archivedUsers = new Set(
+    (allAssignments ?? [])
+      .filter((row) => row.archived_at)
+      .map((row) => row.user_id)
+  );
 
   const unassigned = (clientProfiles ?? [])
-    .filter((p) => !therapistByClient.get(p.user_id))
+    .filter(
+      (p) => !therapistByClient.get(p.user_id) && !archivedUsers.has(p.user_id)
+    )
     .map((p) => ({
       user_id: p.user_id,
       client_id: p.client_id,

@@ -102,6 +102,7 @@ export default async function SitzungenPage({
       <TherapySessionsWorkspace
         sessions={sessions}
         mode="client"
+        clientId={profile.client_id ?? user.id}
         currentUserId={user.id}
         therapistName={therapistName}
         initialSessionNumber={initialSessionNumber}

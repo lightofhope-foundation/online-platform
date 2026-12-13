@@ -27,6 +27,8 @@ const INPUT_EMOJIS = [
 
 type Mode = "therapist" | "admin" | "client";
 
+type NotesTab = "feedback" | "notes";
+
 type Props = {
   notes: TherapySessionNoteRow[];
   mode: Mode;
@@ -38,6 +40,8 @@ type Props = {
   onDeletePrivateNote?: (noteId: string) => Promise<void>;
   onToggleReaction: (noteId: string, emoji: string) => Promise<void>;
   locked?: boolean;
+  tab?: NotesTab;
+  onTabChange?: (tab: NotesTab) => void;
 };
 
 function toggleLocalReaction(
@@ -65,8 +69,15 @@ export function SessionNotesPanel({
   onDeletePrivateNote,
   onToggleReaction,
   locked = false,
+  tab: tabProp,
+  onTabChange,
 }: Props) {
-  const [tab, setTab] = useState<"feedback" | "notes">("feedback");
+  const [tabLocal, setTabLocal] = useState<NotesTab>("feedback");
+  const tab = tabProp ?? tabLocal;
+  const setTab = (next: NotesTab) => {
+    if (!tabProp) setTabLocal(next);
+    onTabChange?.(next);
+  };
   const [draftChat, setDraftChat] = useState("");
   const [draftNoteTitle, setDraftNoteTitle] = useState("");
   const [draftNoteHtml, setDraftNoteHtml] = useState("");

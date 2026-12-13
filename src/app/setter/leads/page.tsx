@@ -3,7 +3,6 @@ import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { maybeSyncNotionOnLeadsOpen } from "@/lib/notion/maybeSyncOnLeadsOpen";
 import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
-import { SOFT_RELEASE } from "@/lib/softRelease";
 
 export const dynamic = "force-dynamic";
 
@@ -34,14 +33,6 @@ export default async function SetterLeadsPage() {
             Suche und Pagination (10 pro Seite) — Soft-Release-Pipeline in LOH.
           </p>
         </div>
-        {SOFT_RELEASE.manualLeadCreate ? (
-          <Link
-            href="/setter/leads/new"
-            className="rounded-full bg-[#63eca9] px-5 py-2 text-sm font-medium text-black"
-          >
-            + Neuer Lead
-          </Link>
-        ) : null}
       </div>
 
       <StaffDirectoryList

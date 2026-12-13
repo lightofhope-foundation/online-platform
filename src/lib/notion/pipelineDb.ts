@@ -7,24 +7,62 @@
 export const NOTION_PIPELINE_DATABASE_ID =
   "5d695061-a44b-4245-9095-7f80ddabb943";
 
+/** Softlaunch ad/lead channel for EG filters (colors in UI). */
+export type NotionLeadChannel = "bark" | "google" | "meta";
+
 /** Active Notion DBs that create LOH leads when RP is paid. */
 export const NOTION_RP_SOURCE_DATABASES: {
   id: string;
   label: string;
+  channel: NotionLeadChannel;
 }[] = [
   {
     id: "5d695061-a44b-4245-9095-7f80ddabb943",
     label: "Pipeline in der aktuell gearbeitet wird",
+    channel: "bark",
   },
   {
     id: "9a58dde6-efe8-83a7-9214-0194ded21d97",
     label: "Google Ads",
+    channel: "google",
   },
   {
     id: "3208dde6-efe8-805f-8370-c2f7ba664f2e",
     label: "Meta",
+    channel: "meta",
   },
 ];
+
+export function channelFromNotionSourceDb(
+  databaseId: string | null | undefined
+): NotionLeadChannel {
+  const hit = NOTION_RP_SOURCE_DATABASES.find((d) => d.id === databaseId);
+  return hit?.channel ?? "bark";
+}
+
+export const LEAD_CHANNEL_META: Record<
+  NotionLeadChannel,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  google: {
+    label: "Google",
+    color: "#63eca9",
+    bg: "rgba(99,236,169,0.14)",
+    border: "rgba(99,236,169,0.45)",
+  },
+  meta: {
+    label: "Meta",
+    color: "#38bdf8",
+    bg: "rgba(56,189,248,0.14)",
+    border: "rgba(56,189,248,0.45)",
+  },
+  bark: {
+    label: "Bark",
+    color: "#f5f5f5",
+    bg: "rgba(255,255,255,0.08)",
+    border: "rgba(255,255,255,0.35)",
+  },
+};
 
 export const NOTION_VERSION = "2022-06-28";
 
@@ -110,6 +148,8 @@ export type PipelineContactMapped = {
   notion_last_edited: string | null;
   notion_created_at: string | null;
   archived: boolean;
+  /** bark | google | meta */
+  source_channel: NotionLeadChannel;
 };
 
 export type PipelineBoardLead = {
@@ -270,14 +310,17 @@ export function isNotionRpPaid(
   return /^(yes|ja|bezahlt)$/i.test(s);
 }
 
-export function mapNotionPageToContact(page: {
-  id: string;
-  url?: string;
-  archived?: boolean;
-  created_time?: string;
-  last_edited_time?: string;
-  properties?: Record<string, NotionProp>;
-}): PipelineContactMapped {
+export function mapNotionPageToContact(
+  page: {
+    id: string;
+    url?: string;
+    archived?: boolean;
+    created_time?: string;
+    last_edited_time?: string;
+    properties?: Record<string, NotionProp>;
+  },
+  channel: NotionLeadChannel = "bark"
+): PipelineContactMapped {
   const props = page.properties ?? {};
   const therapieartProp = props.Therapieart;
   const infotextProp = props.Infotext;
@@ -350,6 +393,7 @@ export function mapNotionPageToContact(page: {
     notion_last_edited: page.last_edited_time ?? null,
     notion_created_at: page.created_time ?? null,
     archived: Boolean(page.archived),
+    source_channel: channel,
   };
 }
 
