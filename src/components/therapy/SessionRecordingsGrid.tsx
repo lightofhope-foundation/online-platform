@@ -28,8 +28,9 @@ type SessionRecordingsGridProps = {
   /**
    * client: nur freigegebene Aufnahmen abspielbar (Klient-View).
    * staff: alle vorhandenen Aufnahmen abspielbar; fehlende bleiben leer.
+   * public: wie client, ohne „Zur Sitzung“-Links.
    */
-  variant?: "client" | "staff";
+  variant?: "client" | "staff" | "public";
   /** Für Staff-Links in die Sitzungsakte */
   clientId?: string;
 };
@@ -48,6 +49,7 @@ export function SessionRecordingsGrid({
 }: SessionRecordingsGridProps) {
   const [active, setActive] = useState<ActiveRecording | null>(null);
   const isStaff = variant === "staff";
+  const isPublic = variant === "public";
   const slug = clientId?.toLowerCase() ?? "";
 
   return (
@@ -67,6 +69,9 @@ export function SessionRecordingsGrid({
           const showRecordingTitle =
             recordingTitle &&
             recordingTitle.toLowerCase() !== sessionLabel.toLowerCase();
+          const displayTitle = showRecordingTitle
+            ? recordingTitle
+            : `${sessionLabel} — Aufnahme`;
 
           const openPlayer = () => {
             if (!session.recording_bunny_video_id) return;
@@ -104,7 +109,7 @@ export function SessionRecordingsGrid({
             >
               <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                 <span
-                  className={`text-sm font-semibold leading-snug ${
+                  className={`min-w-0 truncate text-sm font-semibold leading-snug ${
                     canWatch
                       ? session.is_special
                         ? "text-red-300"
@@ -130,48 +135,51 @@ export function SessionRecordingsGrid({
               <div className="flex flex-1 flex-col gap-3 p-4">
                 {canWatch && session.recording_bunny_video_id ? (
                   <>
-                    <div className="flex items-start gap-3">
-                      <VideoThumbnailPreview
-                        bunnyVideoId={session.recording_bunny_video_id}
-                        title={sessionLabel}
-                        onPlay={openPlayer}
-                        className="h-16 w-28 shrink-0 cursor-pointer"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium leading-snug text-white">
-                          {recordingTitle || `${sessionLabel} — Aufnahme`}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#63eca9]/85">
-                          Aufzeichnung hochgeladen
-                        </p>
+                    {/* Thumbnail oben volle Breite — kein gequetschter Seitentext */}
+                    <VideoThumbnailPreview
+                      bunnyVideoId={session.recording_bunny_video_id}
+                      title={sessionLabel}
+                      onPlay={openPlayer}
+                      className="aspect-video h-auto w-full cursor-pointer"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <p className="truncate font-medium leading-snug text-white">
+                        {displayTitle}
+                      </p>
+                      <p className="text-xs text-[#63eca9]/85">
+                        Aufzeichnung hochgeladen
+                      </p>
+                      {!isPublic ? (
                         <p className="truncate font-mono text-[11px] text-white/40">
                           {isStorageRecordingRef(session.recording_bunny_video_id)
                             ? "Bunny Storage"
                             : "Bunny Stream"}
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={openPlayer}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#63eca9]/40 bg-[#63eca9]/15 px-3 py-1.5 text-xs text-[#63eca9] hover:bg-[#63eca9]/25"
-                          >
-                            <PlayIcon size={14} />
-                            Ansehen
-                          </button>
-                          <Link
-                            href={
-                              isStaff
+                      ) : null}
+                    </div>
+                    <div className="mt-auto flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={openPlayer}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#63eca9]/40 bg-[#63eca9]/15 px-3 py-1.5 text-xs text-[#63eca9] hover:bg-[#63eca9]/25"
+                      >
+                        <PlayIcon size={14} />
+                        Ansehen
+                      </button>
+                      {!isPublic ? (
+                        <Link
+                          href={
+                            isStaff
+                              ? sessionHref
+                              : session.is_special
                                 ? sessionHref
-                                : session.is_special
-                                  ? sessionHref
-                                  : `/sitzungsaufnahmen/${session.session_number}`
-                            }
-                            className="inline-flex items-center rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/70 hover:bg-white/5"
-                          >
-                            Zur Sitzung
-                          </Link>
-                        </div>
-                      </div>
+                                : `/sitzungsaufnahmen/${session.session_number}`
+                          }
+                          className="inline-flex items-center rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/70 hover:bg-white/5"
+                        >
+                          Zur Sitzung
+                        </Link>
+                      ) : null}
                     </div>
                   </>
                 ) : (

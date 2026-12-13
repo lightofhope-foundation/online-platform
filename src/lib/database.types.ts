@@ -195,6 +195,7 @@ export type Database = {
           intake_data: Json
           is_paid: boolean
           pipeline_status: string
+          recordings_share_token: string | null
           session_path_background_url: string | null
           therapist_user_id: string | null
           updated_at: string
@@ -209,6 +210,7 @@ export type Database = {
           intake_data?: Json
           is_paid?: boolean
           pipeline_status?: string
+          recordings_share_token?: string | null
           session_path_background_url?: string | null
           therapist_user_id?: string | null
           updated_at?: string
@@ -223,6 +225,7 @@ export type Database = {
           intake_data?: Json
           is_paid?: boolean
           pipeline_status?: string
+          recordings_share_token?: string | null
           session_path_background_url?: string | null
           therapist_user_id?: string | null
           updated_at?: string

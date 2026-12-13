@@ -31,8 +31,9 @@ export function TherapistClientTiles({ clientId }: { clientId: string }) {
     },
     {
       title: "Sitzungsaufnahmen",
-      description: "Übersicht: hochgeladene und fehlende Aufnahmen für diesen Klienten.",
-      href: `${base}#sitzungsaufnahmen`,
+      description:
+        "Übersicht, Gesamtlink für den Klienten (ohne Login), hochgeladen / fehlt.",
+      href: `${base}/sitzungsaufnahmen`,
       icon: <VideosIcon size={24} />,
     },
     {

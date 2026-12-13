@@ -20,15 +20,12 @@ export function TherapistClientRecordingsOverview({
   const missing = sessions.length - withRecording;
 
   return (
-    <section id="sitzungsaufnahmen" className="scroll-mt-24 space-y-4">
+    <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="typo-section font-normal text-white">
-            Sitzungsaufnahmen
-          </h2>
+          <h2 className="text-lg font-medium text-white">Übersicht</h2>
           <p className="mt-1 max-w-2xl text-sm text-white/55">
-            Übersicht wie beim Klienten: welche Aufnahmen hochgeladen sind und
-            welche noch fehlen. Bestehende Inhalte bleiben unverändert.
+            Welche Aufnahmen hochgeladen sind und welche noch fehlen.
           </p>
         </div>
         <p className="text-xs text-white/40">

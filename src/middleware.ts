@@ -16,6 +16,7 @@ export async function middleware(req: NextRequest) {
   const isPublic =
     pathname.startsWith("/login") ||
     pathname.startsWith("/registrierung") ||
+    pathname.startsWith("/a/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
     pathname.startsWith("/api") ||
@@ -37,6 +38,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api|login|registrierung).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api|login|registrierung|a/).*)",
   ],
 };

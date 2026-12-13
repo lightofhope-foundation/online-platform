@@ -730,7 +730,7 @@ export function TherapySessionsWorkspace({
             recordingTitle={selected.recording_title}
             bunnyVideoId={selected.recording_bunny_video_id}
             bunnyLibraryId={bunnyLibraryId ?? ""}
-            recordingsOverviewHref={`/therapist/clients/${clientId.toLowerCase()}#sitzungsaufnahmen`}
+            recordingsOverviewHref={`/therapist/clients/${clientId.toLowerCase()}/sitzungsaufnahmen`}
             onUpdated={() => router.refresh()}
           />
         )}

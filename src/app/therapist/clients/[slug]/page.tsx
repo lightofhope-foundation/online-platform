@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
 import { AkteHistoryLazy } from "@/components/staff/AkteHistoryLazy";
-import { TherapistClientRecordingsOverview } from "@/components/therapist/TherapistClientRecordingsOverview";
 import { TherapistClientTiles } from "@/components/therapist/TherapistClientTiles";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
 import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedSwitch";
@@ -13,7 +12,6 @@ import {
   isValidClientIdFormat,
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
-import { loadTherapySessionRecordingMeta } from "@/lib/therapySessions";
 import { loadTherapistClientDetail } from "@/lib/therapistClients";
 import { userHasClientStaffOverride } from "@/lib/userRoles";
 
@@ -52,12 +50,6 @@ export default async function TherapistClientDetailPage({
   const intake = detail.intake;
   const onHold = Boolean(intake.on_hold);
   const displayName = formatClientNameWithHold(detail.name, onHold);
-
-  // Schlank: nur Aufnahme-Metadaten — keine Notizen/Revisions (Regel 9)
-  const recordingSessions = canEdit
-    ? await loadTherapySessionRecordingMeta(supabase, detail.userId)
-    : [];
-  const bunnyLibraryId = process.env.BUNNY_STREAM_LIBRARY_ID?.trim() ?? "";
 
   return (
     <div className="space-y-8">
@@ -106,11 +98,6 @@ export default async function TherapistClientDetailPage({
             aria-hidden
           />
           <TherapistClientTiles clientId={detail.clientId} />
-          <TherapistClientRecordingsOverview
-            clientId={detail.clientId}
-            sessions={recordingSessions}
-            bunnyLibraryId={bunnyLibraryId}
-          />
         </>
       ) : null}
 

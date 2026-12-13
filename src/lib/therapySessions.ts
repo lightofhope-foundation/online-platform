@@ -115,7 +115,8 @@ export async function ensureTherapySessionsSeeded(
 /** Nur Sitzungs-Metadaten für Akte-Übersicht / Aufnahmen — keine Notizen (Regel 9). */
 export async function loadTherapySessionRecordingMeta(
   supabase: AdminClient,
-  clientUserId: string
+  clientUserId: string,
+  options?: { seed?: boolean }
 ): Promise<
   Pick<
     TherapySessionRow,
@@ -129,7 +130,10 @@ export async function loadTherapySessionRecordingMeta(
     | "recording_title"
   >[]
 > {
-  await ensureTherapySessionsSeeded(supabase, clientUserId);
+  // Öffentliche Share-Links dürfen nie Sessions anlegen
+  if (options?.seed !== false) {
+    await ensureTherapySessionsSeeded(supabase, clientUserId);
+  }
 
   const { data, error } = await supabase
     .from("therapy_sessions")
