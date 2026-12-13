@@ -5,6 +5,10 @@ import Link from "next/link";
 import { VideoThumbnailPreview } from "@/components/dashboard/VideoThumbnailPreview";
 import { PlayIcon } from "@/components/icons/Icons";
 import { BunnyVideoModal } from "@/components/video/BunnyVideoModal";
+import {
+  playRecordingMobile,
+  prefersMobileVideoPlayback,
+} from "@/lib/playRecordingMobile";
 import { isStorageRecordingRef } from "@/lib/sessionRecordingStorage";
 import {
   formatTherapySessionLabel,
@@ -75,6 +79,14 @@ export function SessionRecordingsGrid({
 
           const openPlayer = () => {
             if (!session.recording_bunny_video_id) return;
+            // Handy / Touch: kein Modal — natives Vollbild
+            if (prefersMobileVideoPlayback()) {
+              void playRecordingMobile(
+                session.recording_bunny_video_id,
+                bunnyLibraryId
+              );
+              return;
+            }
             setActive({
               bunnyVideoId: session.recording_bunny_video_id,
               sessionLabel,

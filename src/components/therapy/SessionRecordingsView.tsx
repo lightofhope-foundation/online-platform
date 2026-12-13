@@ -8,6 +8,10 @@ import {
   type SessionRecordingCard,
 } from "@/components/therapy/SessionRecordingsGrid";
 import { SessionRecordingsTable } from "@/components/therapy/SessionRecordingsTable";
+import {
+  playRecordingMobile,
+  prefersMobileVideoPlayback,
+} from "@/lib/playRecordingMobile";
 
 const VIEW_STORAGE_KEY = "loh-recordings-view";
 type RecordingsViewMode = "grid" | "list";
@@ -63,6 +67,10 @@ export function SessionRecordingsView({
   ) => {
     const id = session.recording_bunny_video_id?.trim();
     if (!id) return;
+    if (prefersMobileVideoPlayback()) {
+      void playRecordingMobile(id, bunnyLibraryId);
+      return;
+    }
     const recordingTitle = session.recording_title?.trim();
     const showRecordingTitle =
       recordingTitle &&
