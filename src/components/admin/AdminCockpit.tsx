@@ -294,10 +294,10 @@ export function AdminCockpit({ data }: { data: CockpitData }) {
                 )}
               </ul>
               <Link
-                href="/admin/leads"
+                href="/admin/alle-leads"
                 className="mt-2 inline-block text-sm text-[#63eca9] hover:underline"
               >
-                Alle Leads ansehen
+                Leadvault öffnen
               </Link>
             </article>
           ) : null}

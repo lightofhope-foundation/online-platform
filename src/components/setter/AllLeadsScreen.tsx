@@ -13,7 +13,7 @@ function detailHref(area: Area, slug: string): string {
   return `/setter/users/${slug}`;
 }
 
-/** Gemeinsame „Alle Leads“-Ansicht für jede Staff-Rolle. */
+/** Gemeinsame Leadvault-Ansicht für Staff (ohne Therapeuten-Nav). */
 export async function AllLeadsScreen({
   area,
   backHref,
@@ -32,7 +32,7 @@ export async function AllLeadsScreen({
         <Link href={backHref} className="text-sm text-[#63eca9] hover:underline">
           {backLabel}
         </Link>
-        <h1 className="mt-2 typo-page-title font-semibold">Alle Leads</h1>
+        <h1 className="mt-2 typo-page-title font-semibold">Leadvault</h1>
         <Suspense fallback={<div className="mt-3 h-12" />}>
           <NewLeadLauncher area={area} />
         </Suspense>

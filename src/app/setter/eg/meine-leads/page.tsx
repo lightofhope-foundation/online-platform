@@ -9,15 +9,15 @@ import { userHasPortalRole } from "@/lib/userRoles";
 
 export const dynamic = "force-dynamic";
 
-type PageProps = {
-  searchParams?: Promise<{ channel?: string }> | { channel?: string };
-};
-
 /**
  * Erstgesprächler: eigene RP-Leads mit Kanal-Filter (Google / Meta / Bark).
  * Kein Notion-Full-Sync — nur Supabase (Regel 9).
  */
-export default async function MeineEgLeadsPage({ searchParams }: PageProps) {
+export default async function MeineEgLeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ channel?: string }>;
+}) {
   const { user, roles } = await checkSetterAccess();
   const allowed =
     userHasPortalRole(roles, "erstgespraechler") ||
@@ -32,8 +32,8 @@ export default async function MeineEgLeadsPage({ searchParams }: PageProps) {
     );
   }
 
-  const params = await Promise.resolve(searchParams);
-  const channelRaw = params?.channel?.trim().toLowerCase();
+  const params = await searchParams;
+  const channelRaw = params.channel?.trim().toLowerCase();
   const initialChannel =
     channelRaw === "google" ||
     channelRaw === "meta" ||

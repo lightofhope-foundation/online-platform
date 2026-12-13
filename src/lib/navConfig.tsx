@@ -51,7 +51,7 @@ export const adminNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/admin" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/admin/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/admin/leads" },
-  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/admin/alle-leads" },
+  { name: "Leadvault", icon: <UsersIcon size={18} />, href: "/admin/alle-leads" },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -96,8 +96,6 @@ export const therapistNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/therapist" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/therapist/all-clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/therapist/leads" },
-  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/therapist/alle-leads" },
-  { name: "Meine Leads", icon: <UsersIcon size={18} />, href: "/therapist/meine-leads" },
   {
     name: "Meine Klienten",
     icon: <TherapyIcon size={18} />,
@@ -117,7 +115,7 @@ export const setterNavItems: NavItem[] = [
   { name: "Überblick", icon: <OverviewIcon size={18} />, href: "/setter" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/setter/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/setter/leads" },
-  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/setter/alle-leads" },
+  { name: "Leadvault", icon: <UsersIcon size={18} />, href: "/setter/alle-leads" },
   {
     name: "Pipeline",
     icon: <UsersIcon size={18} />,
@@ -143,7 +141,7 @@ export const erstgespraechlerNavItems: NavItem[] = [
     href: "/setter/eg/meine-leads",
   },
   {
-    name: "Alle Leads",
+    name: "Leadvault",
     icon: <UsersIcon size={18} />,
     href: "/setter/eg/alle-leads",
   },
@@ -176,7 +174,7 @@ export const teamleadNavItems: NavItem[] = [
   { name: "Team", icon: <UsersIcon size={18} />, href: "/teamlead/loh-team" },
   { name: "Klienten", icon: <UsersIcon size={18} />, href: "/teamlead/clients" },
   { name: "Leads", icon: <UsersIcon size={18} />, href: "/teamlead/leads" },
-  { name: "Alle Leads", icon: <UsersIcon size={18} />, href: "/teamlead/alle-leads" },
+  { name: "Leadvault", icon: <UsersIcon size={18} />, href: "/teamlead/alle-leads" },
   {
     name: "Meine Leads",
     icon: <UsersIcon size={18} />,
@@ -260,12 +258,6 @@ export function isNavItemActive(
         pathname.startsWith("/therapist/leads") &&
         pathname !== "/therapist/leads/new"
       );
-    }
-    if (href === "/therapist/alle-leads") {
-      return pathname.startsWith("/therapist/alle-leads");
-    }
-    if (href === "/therapist/meine-leads") {
-      return pathname.startsWith("/therapist/meine-leads");
     }
     if (href === "/therapist/clients") {
       return (
