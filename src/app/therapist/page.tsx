@@ -1,11 +1,13 @@
-import Link from "next/link";
-import { TherapistClientsTable, type TherapistClientRow } from "@/components/therapist/TherapistClientsTable";
-import { checkTherapistAccess } from "@/lib/authRoles";
 import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  TherapistClientsTable,
+  type TherapistClientRow,
+} from "@/components/therapist/TherapistClientsTable";
+import { checkTherapistAccess } from "@/lib/authRoles";
 import { opTitle } from "@/lib/opPageTitle";
 
-export const metadata: Metadata = opTitle("Therapeut", "Überblick");
-
+export const metadata: Metadata = opTitle("Therapeut", "Ãœberblick");
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +37,10 @@ export default async function TherapistHomePage() {
     detail_href: c.href,
   }));
 
-  const therapistName = formatFullName(profile?.first_name ?? null, profile?.last_name ?? null);
+  const therapistName = formatFullName(
+    profile?.first_name ?? null,
+    profile?.last_name ?? null
+  );
 
   return (
     <div className="space-y-8">

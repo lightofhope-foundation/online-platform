@@ -1,20 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { fetchMeineEgLeads } from "@/lib/egMeineLeads";
 import { LEAD_CHANNEL_META } from "@/lib/notion/pipelineDb";
-import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
-import type { Metadata } from "next";
 import { opTitle } from "@/lib/opPageTitle";
+import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
-export const metadata: Metadata = opTitle("Erstgespr�chler", "�berblick");
-
+export const metadata: Metadata = opTitle("Erstgespraechler", "Ueberblick");
 
 export const dynamic = "force-dynamic";
 
-/**
- * EG Überblick — Karten öffnen Meine Leads mit Kanal-Filter.
- * Kein schwerer Sync (Regel 9).
- */
+/** EG overview — channel cards open Meine Leads. No heavy sync (Regel 9). */
 export default async function ErstgespraechlerHomePage() {
   const { user } = await checkSetterAccess();
   const supabase = getSupabaseAdminClient();
@@ -57,12 +53,12 @@ export default async function ErstgespraechlerHomePage() {
     <div className="space-y-6">
       <div>
         <p className="text-xs uppercase tracking-[0.18em] text-[#63eca9]/80">
-          Ansicht Erstgesprächler
+          Ansicht Erstgespraechler
         </p>
-        <h1 className="typo-section mt-1 font-normal text-white">Überblick</h1>
+        <h1 className="typo-section mt-1 font-normal text-white">Ueberblick</h1>
         <p className="mt-1 max-w-3xl text-sm text-white/60">
           Karte antippen → gefilterte Liste. Zuweisung unter der Lead-Akte: alle
-          Erstgesprächler wählbar.
+          Erstgespraechler waehlbar.
         </p>
       </div>
 
@@ -94,7 +90,7 @@ export default async function ErstgespraechlerHomePage() {
               {card.value}
             </p>
             <p className="mt-2 text-[11px] text-white/35 group-hover:text-[#63eca9]/80">
-              Liste öffnen →
+              Liste oeffnen →
             </p>
           </Link>
         ))}
@@ -103,7 +99,7 @@ export default async function ErstgespraechlerHomePage() {
       <p className="text-xs text-white/35">
         Klienten:{" "}
         <Link href="/setter/eg/clients" className="text-[#63eca9] hover:underline">
-          öffnen
+          oeffnen
         </Link>
       </p>
     </div>

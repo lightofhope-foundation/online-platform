@@ -1,9 +1,8 @@
-import { StaffTeamScreen } from "@/components/staff/StaffTeamScreen";
 import type { Metadata } from "next";
+import { StaffTeamScreen } from "@/components/staff/StaffTeamScreen";
 import { opTitle } from "@/lib/opPageTitle";
 
-export const metadata: Metadata = opTitle("Erstgespr‰chler", "Team");
-
+export const metadata: Metadata = opTitle("Erstgespr√§chler", "Team");
 
 export const dynamic = "force-dynamic";
 

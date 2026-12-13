@@ -1,14 +1,13 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SetterHomeTiles } from "@/components/setter/SetterHomeTiles";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { SOFT_RELEASE } from "@/lib/softRelease";
 import { userHasPortalRole } from "@/lib/userRoles";
-import type { Metadata } from "next";
 import { opTitle } from "@/lib/opPageTitle";
 
-export const metadata: Metadata = opTitle("Setter", "Überblick");
-
+export const metadata: Metadata = opTitle("Setter", "Ãœberblick");
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +18,10 @@ export default async function SetterHomePage() {
   }
 
   const { supabase, roles } = await checkSetterAccess();
-  if (userHasPortalRole(roles, "erstgespraechler") && !userHasPortalRole(roles, "setter")) {
+  if (
+    userHasPortalRole(roles, "erstgespraechler") &&
+    !userHasPortalRole(roles, "setter")
+  ) {
     redirect("/setter/eg");
   }
 
@@ -45,7 +47,9 @@ export default async function SetterHomePage() {
           className="rounded-2xl border border-white/12 bg-gradient-to-br from-white/[0.07] to-white/[0.02] px-5 py-4 transition hover:border-[#63eca9]/35"
         >
           <div className="text-sm text-white/55">Klienten</div>
-          <div className="mt-1 text-3xl font-semibold text-white">{clientCount ?? 0}</div>
+          <div className="mt-1 text-3xl font-semibold text-white">
+            {clientCount ?? 0}
+          </div>
         </Link>
       </div>
 

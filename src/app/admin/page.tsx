@@ -10,7 +10,7 @@ import { opTitle } from "@/lib/opPageTitle";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 
-export const metadata: Metadata = opTitle("Admin", "Überblick");
+export const metadata: Metadata = opTitle("Admin", "Ãœberblick");
 
 export const dynamic = "force-dynamic";
 

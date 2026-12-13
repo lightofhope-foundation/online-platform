@@ -5,11 +5,6 @@ import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabaseClient";
 import { useVideoProgress } from "@/hooks/useVideoProgress";
 import { CircularProgress } from "@/components/CircularProgress";
-import type { Metadata } from "next";
-import { opTitle } from "@/lib/opPageTitle";
-
-export const metadata: Metadata = opTitle("Klient", "Kurse");
-
 
 type Course = { id: string; title: string; slug: string };
 type Profile = { role: "admin" | "therapist" | "patient" | "client" };

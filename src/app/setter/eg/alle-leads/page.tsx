@@ -1,11 +1,10 @@
+import type { Metadata } from "next";
 import { AllLeadsScreen } from "@/components/setter/AllLeadsScreen";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
-import { userHasPortalRole } from "@/lib/userRoles";
-import type { Metadata } from "next";
 import { opTitle } from "@/lib/opPageTitle";
+import { userHasPortalRole } from "@/lib/userRoles";
 
-export const metadata: Metadata = opTitle("Erstgespr‰chler", "Leadvault");
-
+export const metadata: Metadata = opTitle("Erstgespr√§chler", "Leadvault");
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +21,5 @@ export default async function EgAlleLeadsPage() {
       </div>
     );
   }
-  return (
-    <AllLeadsScreen
-      area="eg"
-      backHref="/setter/eg"
-    />
-  );
+  return <AllLeadsScreen area="eg" backHref="/setter/eg" />;
 }
