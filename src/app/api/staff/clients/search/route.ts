@@ -196,8 +196,9 @@ export async function GET(request: Request) {
     const therapistLabel = clientRow?.therapist_user_id
       ? therapistLabelById.get(clientRow.therapist_user_id) ?? null
       : null;
+    const status = clientRow?.pipeline_status;
     const kind =
-      clientRow?.pipeline_status === "lead"
+      status === "lead" || status === "lost"
         ? ("lead" as const)
         : ("client" as const);
 
@@ -270,6 +271,11 @@ export async function GET(request: Request) {
           );
           if (!okContact) continue;
         }
+        const status = clientRow?.pipeline_status;
+        const kind =
+          status === "lead" || status === "lost"
+            ? ("lead" as const)
+            : ("client" as const);
         seenClientIds.add(p.client_id.toLowerCase());
         hits.push({
           clientId: p.client_id,
@@ -281,12 +287,8 @@ export async function GET(request: Request) {
           ),
           email,
           therapistLabel: null,
-          kind: clientRow?.pipeline_status === "lead" ? "lead" : "client",
-          href: hrefForRoles(
-            roles,
-            p.client_id,
-            clientRow?.pipeline_status === "lead" ? "lead" : "client"
-          ),
+          kind,
+          href: hrefForRoles(roles, p.client_id, kind),
         });
       }
     }

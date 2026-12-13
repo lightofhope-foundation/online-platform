@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
 import { AkteHistoryLazy } from "@/components/staff/AkteHistoryLazy";
 import { TherapistClientRecordingsOverview } from "@/components/therapist/TherapistClientRecordingsOverview";
@@ -9,11 +9,11 @@ import { TherapyCompletedSwitch } from "@/components/therapist/TherapyCompletedS
 import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
 import { checkTherapistAccess } from "@/lib/authRoles";
 import {
+  encodeClientIdForUrl,
   isValidClientIdFormat,
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
-import { sortSessionsOnPath } from "@/lib/therapyPathLayout";
-import { loadTherapySessionsWithNotes } from "@/lib/therapySessions";
+import { loadTherapySessionRecordingMeta } from "@/lib/therapySessions";
 import { loadTherapistClientDetail } from "@/lib/therapistClients";
 import { userHasClientStaffOverride } from "@/lib/userRoles";
 
@@ -36,6 +36,14 @@ export default async function TherapistClientDetailPage({
   const detail = await loadTherapistClientDetail(supabase, user.id, clientId);
   if (!detail) notFound();
 
+  // Lead / Verloren gehören in die Setter-Akte — Badge & Status dort korrekt
+  if (
+    detail.pipelineStatus === "lead" ||
+    detail.pipelineStatus === "lost"
+  ) {
+    redirect(`/setter/users/${encodeClientIdForUrl(detail.clientId)}`);
+  }
+
   const canEdit = detail.isAssignedTherapist || staffOverride;
   const fromTeamleadList = staffOverride && !detail.isAssignedTherapist;
   const backHref = fromTeamleadList ? "/teamlead/clients" : "/therapist/clients";
@@ -45,19 +53,9 @@ export default async function TherapistClientDetailPage({
   const onHold = Boolean(intake.on_hold);
   const displayName = formatClientNameWithHold(detail.name, onHold);
 
-  // Nur Session-Metadaten für die Aufnahme-Übersicht — keine Milanote-/Intake-Änderung
+  // Schlank: nur Aufnahme-Metadaten — keine Notizen/Revisions (Regel 9)
   const recordingSessions = canEdit
-    ? sortSessionsOnPath(
-        await loadTherapySessionsWithNotes(supabase, detail.userId)
-      ).map((s) => ({
-        id: s.id,
-        session_number: s.session_number,
-        topic: s.topic,
-        is_special: s.is_special,
-        released_to_client: s.released_to_client,
-        recording_bunny_video_id: s.recording_bunny_video_id,
-        recording_title: s.recording_title,
-      }))
+    ? await loadTherapySessionRecordingMeta(supabase, detail.userId)
     : [];
   const bunnyLibraryId = process.env.BUNNY_STREAM_LIBRARY_ID?.trim() ?? "";
 
@@ -85,7 +83,7 @@ export default async function TherapistClientDetailPage({
         accessRevoked={detail.accessRevoked}
         intake={intake}
         eyebrow="Akte"
-        pipelineStatus="client"
+        pipelineStatus={detail.pipelineStatus}
         statusHint={
           detail.archived ? "archiviert" : onHold ? "on hold" : null
         }

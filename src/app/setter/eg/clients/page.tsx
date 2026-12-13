@@ -11,18 +11,13 @@ export const dynamic = "force-dynamic";
 /** EG-Kontext: gleiche Klienten-Liste, ohne Setter-Rollenwechsel */
 export default async function ErstgespraechlerClientsPage() {
   const { supabase } = await checkSetterAccess();
-  const [active, archived] = await Promise.all([
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "setter",
-      archiveFilter: "active",
-    }),
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "setter",
-      archiveFilter: "archived",
-    }),
-  ]);
+  const rows = await fetchStaffPipelineRows(supabase, {
+    pipelineStatuses: ["client"],
+    area: "setter",
+    archiveFilter: "all",
+  });
+  const active = rows.filter((r) => !r.archived);
+  const archived = rows.filter((r) => r.archived);
 
   return (
     <div className="space-y-8">

@@ -14,18 +14,14 @@ export default async function TeamleadClientsPage({
   const initialQuery = sp.therapeut?.trim() ?? "";
 
   const supabase = getSupabaseAdminClient();
-  const [active, archived] = await Promise.all([
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "teamlead",
-      archiveFilter: "active",
-    }),
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "teamlead",
-      archiveFilter: "archived",
-    }),
-  ]);
+  // Ein Query (Regel 9) — Aktiv/Archiv im Speicher splitten, kein Doppel-Scan
+  const rows = await fetchStaffPipelineRows(supabase, {
+    pipelineStatuses: ["client"],
+    area: "teamlead",
+    archiveFilter: "all",
+  });
+  const active = rows.filter((r) => !r.archived);
+  const archived = rows.filter((r) => r.archived);
 
   return (
     <div className="space-y-8">

@@ -224,7 +224,28 @@ export function isSyntheticClientEmail(email: string | null | undefined): boolea
 }
 
 /**
+ * Bark/Notion-Infotext ist oft der Fragebogen (Q&A), nicht Milanote „Probleme“.
+ */
+export function looksLikeBarkQuestionnaire(
+  text: string | null | undefined
+): boolean {
+  const t = (text ?? "").trim();
+  if (!t) return false;
+  return (
+    /In welchem Bereich wünschen Sie/i.test(t) ||
+    /Ist die Beratung für Sie bestimmt/i.test(t) ||
+    /Additional details/i.test(t) ||
+    /Wie möchten Sie die Beratung erhalten/i.test(t)
+  );
+}
+
+function normalizeNoteText(text: string | null | undefined): string {
+  return (text ?? "").replace(/\r\n/g, "\n").trim();
+}
+
+/**
  * Akte-Anzeige: kein .local-Fallback; Therapeut-Name aus Zuweisung wenn Intake leer.
+ * Bark-Fragebogen nur unter notion_infotext — nicht doppel in Probleme.
  */
 export function hydrateIntakeForDisplay(
   intake: LeadIntakeView,
@@ -243,6 +264,19 @@ export function hydrateIntakeForDisplay(
   if (!next.therapist_name?.trim() && opts?.therapistLabel?.trim()) {
     next.therapist_name = opts.therapistLabel.trim();
   }
+
+  const problems = normalizeNoteText(next.problems);
+  const info = normalizeNoteText(next.notion_infotext);
+  if (problems && looksLikeBarkQuestionnaire(problems)) {
+    if (!info) {
+      next.notion_infotext = next.problems;
+    }
+    // Bark gehört nicht in „Probleme“ (Anzeige) — auch wenn früher falsch gesynct
+    if (!info || problems === info || looksLikeBarkQuestionnaire(info)) {
+      next.problems = undefined;
+    }
+  }
+
   return next;
 }
 

@@ -10,18 +10,13 @@ export const dynamic = "force-dynamic";
 
 export default async function TherapistAllClientsPage() {
   const { supabase } = await checkTherapistAccess();
-  const [active, archived] = await Promise.all([
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "therapist",
-      archiveFilter: "active",
-    }),
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "therapist",
-      archiveFilter: "archived",
-    }),
-  ]);
+  const rows = await fetchStaffPipelineRows(supabase, {
+    pipelineStatuses: ["client"],
+    area: "therapist",
+    archiveFilter: "all",
+  });
+  const active = rows.filter((r) => !r.archived);
+  const archived = rows.filter((r) => r.archived);
 
   return (
     <div className="space-y-8">

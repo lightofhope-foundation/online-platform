@@ -14,18 +14,13 @@ export default async function AdminClientsPage({
   const initialQuery = sp.therapeut?.trim() ?? "";
 
   const supabase = getSupabaseAdminClient();
-  const [active, archived] = await Promise.all([
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "admin",
-      archiveFilter: "active",
-    }),
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "admin",
-      archiveFilter: "archived",
-    }),
-  ]);
+  const rows = await fetchStaffPipelineRows(supabase, {
+    pipelineStatuses: ["client"],
+    area: "admin",
+    archiveFilter: "all",
+  });
+  const active = rows.filter((r) => !r.archived);
+  const archived = rows.filter((r) => r.archived);
 
   return (
     <div className="space-y-8">
@@ -35,8 +30,7 @@ export default async function AdminClientsPage({
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Klienten</h1>
         <p className="mt-1 text-sm text-white/55">
-          Aktiv vs. Archiv (Therapie abgeschlossen) — gleiche Regel wie Therapeut /
-          Teamlead.
+          Aktiv vs. Archiv (Therapie abgeschlossen) — gleiche Regel überall.
         </p>
       </div>
 

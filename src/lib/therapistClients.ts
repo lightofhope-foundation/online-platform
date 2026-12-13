@@ -12,6 +12,10 @@ import {
   formatClientNameWithHold,
   isOnTherapiePlaetzeForTherapist,
 } from "@/lib/therapiePlaetzeAllowlist";
+import {
+  normalizePipelineStatus,
+  type PipelineStatus,
+} from "@/lib/pipelineStatus";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -37,6 +41,7 @@ export type TherapistClientDetail = {
   email: string | null;
   accessRevoked: boolean;
   archived: boolean;
+  pipelineStatus: PipelineStatus;
   intake: LeadIntakeView;
   createdAt: string;
   lastLogin: string | null;
@@ -168,7 +173,9 @@ export async function loadTherapistClientDetail(
 
   const { data: client } = await supabase
     .from("clients")
-    .select("user_id, therapist_user_id, access_revoked, archived_at, intake_data")
+    .select(
+      "user_id, therapist_user_id, access_revoked, archived_at, pipeline_status, intake_data"
+    )
     .eq("user_id", profile.user_id)
     .is("deleted_at", null)
     .maybeSingle();
@@ -216,6 +223,7 @@ export async function loadTherapistClientDetail(
     email: emailFromIntake,
     accessRevoked: client.access_revoked,
     archived: Boolean(client.archived_at),
+    pipelineStatus: normalizePipelineStatus(client.pipeline_status),
     intake,
     createdAt: profile.created_at,
     lastLogin: null,

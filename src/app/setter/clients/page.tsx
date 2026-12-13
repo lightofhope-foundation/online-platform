@@ -7,18 +7,13 @@ export const dynamic = "force-dynamic";
 
 export default async function SetterAllClientsPage() {
   const { supabase } = await checkSetterAccess();
-  const [active, archived] = await Promise.all([
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "setter",
-      archiveFilter: "active",
-    }),
-    fetchStaffPipelineRows(supabase, {
-      pipelineStatuses: ["client"],
-      area: "setter",
-      archiveFilter: "archived",
-    }),
-  ]);
+  const rows = await fetchStaffPipelineRows(supabase, {
+    pipelineStatuses: ["client"],
+    area: "setter",
+    archiveFilter: "all",
+  });
+  const active = rows.filter((r) => !r.archived);
+  const archived = rows.filter((r) => r.archived);
 
   return (
     <div className="space-y-8">

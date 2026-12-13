@@ -112,6 +112,37 @@ export async function ensureTherapySessionsSeeded(
   if (error) throw new Error(error.message);
 }
 
+/** Nur Sitzungs-Metadaten für Akte-Übersicht / Aufnahmen — keine Notizen (Regel 9). */
+export async function loadTherapySessionRecordingMeta(
+  supabase: AdminClient,
+  clientUserId: string
+): Promise<
+  Pick<
+    TherapySessionRow,
+    | "id"
+    | "session_number"
+    | "path_order"
+    | "topic"
+    | "is_special"
+    | "released_to_client"
+    | "recording_bunny_video_id"
+    | "recording_title"
+  >[]
+> {
+  await ensureTherapySessionsSeeded(supabase, clientUserId);
+
+  const { data, error } = await supabase
+    .from("therapy_sessions")
+    .select(
+      "id, session_number, path_order, topic, is_special, released_to_client, recording_bunny_video_id, recording_title"
+    )
+    .eq("client_user_id", clientUserId)
+    .order("path_order", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
 export async function loadTherapySessionsWithNotes(
   supabase: AdminClient,
   clientUserId: string,

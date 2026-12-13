@@ -2,6 +2,9 @@ import { randomBytes } from "crypto";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import type { Json } from "@/lib/database.types";
 import { formatStaffDisplayName } from "@/lib/displayPersonName";
+import {
+  looksLikeBarkQuestionnaire,
+} from "@/lib/leadVault";
 import { ensureTherapySessionsSeeded } from "@/lib/therapySessions";
 import {
   isNotionRpPaid,
@@ -23,20 +26,7 @@ export type PipelineSyncResult = {
   truncated: boolean;
 };
 
-/**
- * Bark/Notion-Infotext ist oft der Fragebogen (Q&A), nicht Milanote „Probleme“.
- * Darf nicht in problems/side_note landen — nur notion_infotext.
- */
-export function looksLikeBarkQuestionnaire(text: string | null | undefined): boolean {
-  const t = (text ?? "").trim();
-  if (!t) return false;
-  return (
-    /In welchem Bereich wünschen Sie/i.test(t) ||
-    /Ist die Beratung für Sie bestimmt/i.test(t) ||
-    /Additional details/i.test(t) ||
-    /Wie möchten Sie die Beratung erhalten/i.test(t)
-  );
-}
+export { looksLikeBarkQuestionnaire };
 
 /** Cap per Notion source DB (Pipeline + Google Ads + Meta). */
 const FETCH_CAP_PER_DB = 5000;

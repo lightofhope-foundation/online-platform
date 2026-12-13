@@ -12,22 +12,16 @@ export const dynamic = "force-dynamic";
 export default async function AdminMyClientsPage() {
   const user = await getAuthUserFromCookie();
   const supabase = getSupabaseAdminClient();
-  const [active, archived] = user
-    ? await Promise.all([
-        fetchStaffPipelineRows(supabase, {
-          pipelineStatuses: ["client"],
-          area: "admin",
-          onlyTherapistUserId: user.id,
-          archiveFilter: "active",
-        }),
-        fetchStaffPipelineRows(supabase, {
-          pipelineStatuses: ["client"],
-          area: "admin",
-          onlyTherapistUserId: user.id,
-          archiveFilter: "archived",
-        }),
-      ])
-    : [[], []];
+  const rows = user
+    ? await fetchStaffPipelineRows(supabase, {
+        pipelineStatuses: ["client"],
+        area: "admin",
+        onlyTherapistUserId: user.id,
+        archiveFilter: "all",
+      })
+    : [];
+  const active = rows.filter((r) => !r.archived);
+  const archived = rows.filter((r) => r.archived);
 
   return (
     <div className="space-y-8">

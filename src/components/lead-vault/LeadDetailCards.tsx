@@ -149,6 +149,8 @@ function CardShell({
   style,
   setNodeRef,
   isDragging,
+  defaultCollapsed = false,
+  collapsible = false,
 }: {
   title: string;
   subtitle?: string;
@@ -159,7 +161,12 @@ function CardShell({
   style?: React.CSSProperties;
   setNodeRef?: (node: HTMLElement | null) => void;
   isDragging?: boolean;
+  defaultCollapsed?: boolean;
+  collapsible?: boolean;
 }) {
+  const [open, setOpen] = useState(!defaultCollapsed);
+  const showBody = !collapsible || open;
+
   return (
     <section
       ref={setNodeRef}
@@ -172,16 +179,42 @@ function CardShell({
       <div className="flex items-start justify-between gap-2 border-b border-white/8 px-4 py-3">
         <div className="flex min-w-0 items-start gap-2">
           {dragHandle}
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-white">{title}</h2>
-            {subtitle ? (
-              <p className="mt-0.5 text-xs text-white/45">{subtitle}</p>
-            ) : null}
-          </div>
+          {collapsible ? (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="min-w-0 text-left"
+              aria-expanded={open}
+            >
+              <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                <span
+                  className={`inline-block text-white/50 transition ${
+                    open ? "rotate-90" : ""
+                  }`}
+                  aria-hidden
+                >
+                  ▸
+                </span>
+                {title}
+              </h2>
+              {subtitle ? (
+                <p className="mt-0.5 text-xs text-white/45">{subtitle}</p>
+              ) : null}
+            </button>
+          ) : (
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-white">{title}</h2>
+              {subtitle ? (
+                <p className="mt-0.5 text-xs text-white/45">{subtitle}</p>
+              ) : null}
+            </div>
+          )}
         </div>
         {headerRight ? <div className="shrink-0">{headerRight}</div> : null}
       </div>
-      <div className="space-y-2 px-4 py-3 text-sm text-white/80">{children}</div>
+      {showBody ? (
+        <div className="space-y-2 px-4 py-3 text-sm text-white/80">{children}</div>
+      ) : null}
     </section>
   );
 }
@@ -837,6 +870,8 @@ export function LeadDetailCards({
     accent: string;
     editKey?: CardKey;
     removeCustomId?: string;
+    collapsible?: boolean;
+    defaultCollapsed?: boolean;
   } | null => {
     if (cardId === "daten")
       return {
@@ -884,9 +919,11 @@ export function LeadDetailCards({
       };
     if (cardId === "notion_infotext")
       return {
-        title: "Infotext",
-        subtitle: "Bark / Notion (einmalig)",
+        title: "BARK Infotext",
+        subtitle: "Fragebogen · nur bei Bedarf aufklappen",
         accent: "bg-[#4aabb8]/60",
+        collapsible: true,
+        defaultCollapsed: true,
       };
     if (cardId.startsWith("custom:")) {
       const cid = cardId.slice("custom:".length);
@@ -1040,6 +1077,8 @@ export function LeadDetailCards({
                     style={style}
                     isDragging={isDragging}
                     dragHandle={dragHandle}
+                    collapsible={Boolean(meta.collapsible)}
+                    defaultCollapsed={Boolean(meta.defaultCollapsed)}
                     headerRight={
                       editable ? (
                         <div className="flex items-center gap-1">
