@@ -1,3 +1,8 @@
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Admin", "Feedback");
+
 export const dynamic = "force-dynamic";
 
 export default function AdminUserFeedback() {
@@ -9,10 +14,10 @@ export default function AdminUserFeedback() {
 
       <div className="rounded-lg border border-white/10 p-8 text-center">
         <p className="text-white/60">Feedback-Bereich - Coming Soon</p>
-        <p className="text-sm text-white/40 mt-2">Hier werden später Chats mit den Kunden angezeigt.</p>
+        <p className="text-sm text-white/40 mt-2">
+          Hier werden später Chats mit den Kunden angezeigt.
+        </p>
       </div>
     </div>
   );
 }
-
-

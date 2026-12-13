@@ -4,6 +4,11 @@ import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { loadTherapySessionsWithNotes } from "@/lib/therapySessions";
 import { sortSessionsOnPath } from "@/lib/therapyPathLayout";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Klient", "Sitzungsaufnahmen");
+
 
 export const dynamic = "force-dynamic";
 

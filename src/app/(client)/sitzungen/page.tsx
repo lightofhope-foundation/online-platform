@@ -6,6 +6,11 @@ import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
 import { LOH_SESSION_PATH_DEFAULT_BG } from "@/lib/branding";
 import { loadTherapySessionsWithNotes } from "@/lib/therapySessions";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Klient", "Sitzungen");
+
 
 export const dynamic = "force-dynamic";
 

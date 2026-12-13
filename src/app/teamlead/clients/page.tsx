@@ -2,6 +2,11 @@ import Link from "next/link";
 import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Teamleitung", "Klienten");
+
 
 export const dynamic = "force-dynamic";
 

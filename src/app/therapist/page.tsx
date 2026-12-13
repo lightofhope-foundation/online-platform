@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { TherapistClientsTable, type TherapistClientRow } from "@/components/therapist/TherapistClientsTable";
 import { checkTherapistAccess } from "@/lib/authRoles";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Therapeut", "Überblick");
+
 
 export const dynamic = "force-dynamic";
 

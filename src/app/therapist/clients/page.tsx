@@ -2,6 +2,11 @@ import Link from "next/link";
 import { TherapistClientsBoard } from "@/components/therapist/TherapistClientsBoard";
 import { checkTherapistAccess } from "@/lib/authRoles";
 import { loadTherapistClientBoard } from "@/lib/therapistClients";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Therapeut", "Meine Klienten");
+
 
 export const dynamic = "force-dynamic";
 

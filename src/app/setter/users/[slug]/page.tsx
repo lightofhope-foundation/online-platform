@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
@@ -18,6 +19,7 @@ import { hydrateIntakeForDisplay, parseIntake } from "@/lib/leadVault";
 import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
+import { opTitleForClientSlug } from "@/lib/opPageTitle";
 import {
   canAssignTherapist,
   normalizePipelineStatus,
@@ -27,6 +29,15 @@ import { userHasPortalRole } from "@/lib/userRoles";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  return opTitleForClientSlug(slug);
+}
 
 async function TherapistAssignSection({
   clientUserId,

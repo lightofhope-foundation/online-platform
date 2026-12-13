@@ -1,6 +1,11 @@
 import { AdminSettingsTiles } from "@/components/admin/AdminSettingsTiles";
 import { RegistrationInvitePanel } from "@/components/admin/RegistrationInvitePanel";
 import { checkAdminAccess } from "@/lib/checkAdminAccess";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Admin", "Einstellungen");
+
 
 export const dynamic = "force-dynamic";
 

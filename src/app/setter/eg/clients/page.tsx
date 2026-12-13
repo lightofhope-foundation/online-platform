@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedList";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
+import { opTitle } from "@/lib/opPageTitle";
 import {
   fetchStaffPipelineRows,
   groupRowsByTherapist,
 } from "@/lib/staffClientsData";
+
+export const metadata: Metadata = opTitle("Erstgespr�chler", "Klienten");
 
 export const dynamic = "force-dynamic";
 
@@ -23,11 +27,11 @@ export default async function ErstgespraechlerClientsPage() {
     <div className="space-y-8">
       <div>
         <Link href="/setter/eg" className="text-sm text-[#63eca9] hover:underline">
-          ← Zugewiesene Leads
+          ? Zugewiesene Leads
         </Link>
         <h1 className="mt-2 typo-page-title font-semibold">Klienten</h1>
         <p className="mt-1 max-w-2xl text-sm text-white/55">
-          Aktiv vs. Archiv — gleiche Regel wie Therapeut / Teamlead.
+          Aktiv vs. Archiv ? gleiche Regel wie Therapeut / Teamlead.
         </p>
       </div>
 

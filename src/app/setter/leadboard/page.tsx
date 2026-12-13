@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { NotionLeadboardBoard } from "@/components/setter/NotionLeadboardBoard";
@@ -8,7 +9,10 @@ import {
   fetchMirroredPipelineLeads,
 } from "@/lib/notion/pipelineMirror";
 import { fetchTherapistOptions } from "@/lib/adminTherapistData";
+import { opTitle } from "@/lib/opPageTitle";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
+
+export const metadata: Metadata = opTitle("Setter", "Pipeline");
 
 export const dynamic = "force-dynamic";
 

@@ -1,4 +1,9 @@
 import { ComingSoonPage } from "@/components/client/ComingSoonPage";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Klient", "Feedback");
+
 
 export default function FeedbackPage() {
   return (

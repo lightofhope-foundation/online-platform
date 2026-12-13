@@ -6,6 +6,11 @@ import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { fetchMeineEgLeads } from "@/lib/egMeineLeads";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { userHasPortalRole } from "@/lib/userRoles";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Erstgesprächler", "Meine Leads");
+
 
 export const dynamic = "force-dynamic";
 

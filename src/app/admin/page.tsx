@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AdminCockpit } from "@/components/admin/AdminCockpit";
 import {
   buildAdminDashboardLabel,
@@ -5,8 +6,11 @@ import {
   parseCockpitRange,
   type CockpitData,
 } from "@/lib/adminCockpit";
+import { opTitle } from "@/lib/opPageTitle";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
+
+export const metadata: Metadata = opTitle("Admin", "Überblick");
 
 export const dynamic = "force-dynamic";
 

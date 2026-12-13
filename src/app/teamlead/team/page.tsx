@@ -3,6 +3,11 @@ import { TherapistTeamBoard } from "@/components/staff/TherapistTeamBoard";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { loadTeamleadTherapistSummaries } from "@/lib/teamleadTherapists";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Teamleitung", "Mein Team");
+
 
 export const dynamic = "force-dynamic";
 

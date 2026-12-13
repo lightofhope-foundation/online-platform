@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedList";
 import { checkTherapistAccess } from "@/lib/authRoles";
+import { opTitle } from "@/lib/opPageTitle";
 import {
   fetchStaffPipelineRows,
   groupRowsByTherapist,
 } from "@/lib/staffClientsData";
+
+export const metadata: Metadata = opTitle("Therapeut", "Klienten");
 
 export const dynamic = "force-dynamic";
 

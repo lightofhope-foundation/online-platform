@@ -3,6 +3,11 @@ import { StaffDirectoryList } from "@/components/staff/StaffDirectoryList";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { maybeSyncNotionOnLeadsOpen } from "@/lib/notion/maybeSyncOnLeadsOpen";
 import { fetchStaffPipelineRows } from "@/lib/staffClientsData";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Setter", "Leads");
+
 
 export const dynamic = "force-dynamic";
 

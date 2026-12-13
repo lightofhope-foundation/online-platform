@@ -4,6 +4,11 @@ import { SetterHomeTiles } from "@/components/setter/SetterHomeTiles";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { SOFT_RELEASE } from "@/lib/softRelease";
 import { userHasPortalRole } from "@/lib/userRoles";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Setter", "Überblick");
+
 
 export const dynamic = "force-dynamic";
 

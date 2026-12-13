@@ -1,6 +1,11 @@
 import { AllLeadsScreen } from "@/components/setter/AllLeadsScreen";
 import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { userHasPortalRole } from "@/lib/userRoles";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Erstgesprächler", "Leadvault");
+
 
 export const dynamic = "force-dynamic";
 

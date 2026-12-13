@@ -4,6 +4,11 @@ import { AdminUsersTable, type AdminUserRow } from "@/components/admin/AdminUser
 import { fetchAccessLevelOptions } from "@/lib/accessLevels";
 import { fetchClientTherapistMap } from "@/lib/adminTherapistData";
 import { formatGermanDateTime } from "@/lib/clientId";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Admin", "Nutzerverwaltung");
+
 
 export const dynamic = "force-dynamic";
 

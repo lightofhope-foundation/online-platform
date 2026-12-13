@@ -1,7 +1,9 @@
 import { ReactNode } from "react";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { PipelineBackgroundSync } from "@/components/setter/PipelineBackgroundSync";
+import { opTitle } from "@/lib/opPageTitle";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { SOFT_RELEASE } from "@/lib/softRelease";
 import {
@@ -11,6 +13,8 @@ import {
 } from "@/lib/userRoles";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = opTitle("Setter", "Überblick");
 
 export default async function SetterLayout({ children }: { children: ReactNode }) {
   const user = await getAuthUserFromCookie();

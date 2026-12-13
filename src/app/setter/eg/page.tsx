@@ -3,6 +3,11 @@ import { checkSetterAccess } from "@/lib/checkSetterAccess";
 import { fetchMeineEgLeads } from "@/lib/egMeineLeads";
 import { LEAD_CHANNEL_META } from "@/lib/notion/pipelineDb";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Erstgesprächler", "Überblick");
+
 
 export const dynamic = "force-dynamic";
 

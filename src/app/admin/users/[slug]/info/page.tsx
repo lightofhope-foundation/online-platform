@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { LeadDetailCards } from "@/components/lead-vault/LeadDetailCards";
 import { ClientOnHoldSwitch } from "@/components/therapist/ClientOnHoldSwitch";
@@ -13,9 +14,19 @@ import {
 } from "@/lib/clientId";
 import { hydrateIntakeForDisplay, parseIntake } from "@/lib/leadVault";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
+import { opTitleForClientSlug } from "@/lib/opPageTitle";
 import { normalizePipelineStatus } from "@/lib/pipelineStatus";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  return opTitleForClientSlug(slug);
+}
 
 export default async function AdminUserInfoPage({
   params,

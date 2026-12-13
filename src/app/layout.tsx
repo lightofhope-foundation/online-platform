@@ -18,7 +18,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Light of Hope — Online Platform",
+  title: {
+    default: "(OP) Online Platform",
+    template: "(OP) %s",
+  },
   description: "Therapy platform MVP",
   icons: {
     icon: "/favicon.ico",

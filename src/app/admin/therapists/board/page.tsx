@@ -3,6 +3,11 @@ import { TherapistBoardCards } from "@/components/admin/TherapistBoardCards";
 import { TherapistViewTabs } from "@/components/admin/TherapistViewTabs";
 import { checkAdminAccess } from "@/lib/checkAdminAccess";
 import { fetchTherapistsWithClients } from "@/lib/adminTherapistData";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Admin", "Therapeuten-Board");
+
 
 export const dynamic = "force-dynamic";
 

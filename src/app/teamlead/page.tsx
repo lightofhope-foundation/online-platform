@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import { getUserPortalRoles } from "@/lib/userRoles";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Teamleitung", "Überblick");
+
 
 export const dynamic = "force-dynamic";
 

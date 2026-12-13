@@ -1,6 +1,11 @@
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { getBunnyVideoMetadata } from "./actions";
 import VideoManager from "./VideoManager";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Admin", "Kurse verwalten");
+
 
 export const dynamic = "force-dynamic";
 

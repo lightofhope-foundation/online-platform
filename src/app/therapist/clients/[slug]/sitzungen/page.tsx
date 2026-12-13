@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TherapySessionsWorkspace } from "@/components/therapy/TherapySessionsWorkspace";
 import { SessionPathHero } from "@/components/therapy/SessionPathHero";
@@ -13,9 +14,19 @@ import {
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
 import { LOH_SESSION_PATH_DEFAULT_BG } from "@/lib/branding";
+import { opTitleForClientSlug } from "@/lib/opPageTitle";
 import { loadTherapySessionsWithNotes } from "@/lib/therapySessions";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  return opTitleForClientSlug(slug, "Sitzungen");
+}
 
 function formatFullName(firstName: string | null, lastName: string | null): string {
   const first = firstName?.trim() ?? "";

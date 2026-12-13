@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TherapistClientRecordingsOverview } from "@/components/therapist/TherapistClientRecordingsOverview";
 import { RecordingsSharePanel } from "@/components/therapist/RecordingsSharePanel";
@@ -12,6 +13,7 @@ import {
   normalizeClientIdForUrl,
 } from "@/lib/clientId";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
+import { opTitleForClientSlug } from "@/lib/opPageTitle";
 import {
   ensureRecordingsShareToken,
   recordingsShareAbsoluteUrl,
@@ -20,6 +22,15 @@ import { loadTherapySessionRecordingMeta } from "@/lib/therapySessions";
 import { userHasClientStaffOverride } from "@/lib/userRoles";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  return opTitleForClientSlug(slug, "Sitzungsaufnahmen");
+}
 
 export default async function TherapistClientRecordingsPage({
   params,

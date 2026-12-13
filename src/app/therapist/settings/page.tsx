@@ -1,4 +1,9 @@
 import { StaffProfileSettingsForm } from "@/components/settings/StaffProfileSettingsForm";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Therapeut", "Einstellungen");
+
 
 export const dynamic = "force-dynamic";
 

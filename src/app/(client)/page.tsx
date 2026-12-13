@@ -2,6 +2,11 @@ import { redirect } from "next/navigation";
 import { resolvePostLoginPath } from "@/lib/authRoles";
 import { getAuthUserFromCookie } from "@/lib/supabaseServer";
 import HomeClient from "./HomeClient";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Klient", "Start");
+
 
 export const dynamic = "force-dynamic";
 

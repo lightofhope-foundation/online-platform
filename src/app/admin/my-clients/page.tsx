@@ -1,11 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { StaffPeopleGroupedList } from "@/components/staff/StaffPeopleGroupedList";
-import { getAuthUserFromCookie } from "@/lib/supabaseServer";
-import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
+import { opTitle } from "@/lib/opPageTitle";
 import {
   fetchStaffPipelineRows,
   groupRowsByTherapist,
 } from "@/lib/staffClientsData";
+import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
+import { getAuthUserFromCookie } from "@/lib/supabaseServer";
+
+export const metadata: Metadata = opTitle("Admin", "Meine Klienten");
 
 export const dynamic = "force-dynamic";
 

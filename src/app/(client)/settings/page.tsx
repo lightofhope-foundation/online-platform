@@ -1,4 +1,9 @@
 import { ClientSettingsForm } from "@/components/settings/ClientSettingsForm";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Klient", "Einstellungen");
+
 
 export const dynamic = "force-dynamic";
 

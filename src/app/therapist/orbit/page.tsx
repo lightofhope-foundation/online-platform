@@ -1,6 +1,11 @@
 import { TherapistOrbitCanvas } from "@/components/orbit/TherapistOrbitCanvas";
 import { checkTherapistAccess } from "@/lib/authRoles";
 import { loadTherapistOrbitData } from "@/lib/therapistOrbitData";
+import type { Metadata } from "next";
+import { opTitle } from "@/lib/opPageTitle";
+
+export const metadata: Metadata = opTitle("Therapeut", "Orbit");
+
 
 export const dynamic = "force-dynamic";
 
