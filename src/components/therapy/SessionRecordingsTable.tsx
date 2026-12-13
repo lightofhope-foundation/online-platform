@@ -25,7 +25,7 @@ function CopyLinkButton({ url }: { url: string }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Link kopieren:", url);
+      window.prompt("Datei-URL kopieren:", url);
     }
   };
 
@@ -34,9 +34,9 @@ function CopyLinkButton({ url }: { url: string }) {
       type="button"
       onClick={copy}
       className="inline-flex items-center gap-2 text-sm text-[#63eca9] hover:underline"
-      title={url}
+      title="Nur die Datei-URL — wechselt bei Neu-Upload. Für den Klienten den Gesamtlink oben nutzen."
     >
-      <span>{copied ? "Kopiert" : "Link kopieren"}</span>
+      <span>{copied ? "Kopiert" : "Datei-URL"}</span>
       <CopyIcon size={16} className="shrink-0 opacity-80" />
     </button>
   );
@@ -62,7 +62,9 @@ export function SessionRecordingsTable({
             <th className="px-4 py-3 font-medium">Titel</th>
             <th className="px-4 py-3 font-medium">Status</th>
             {isStaff ? (
-              <th className="px-4 py-3 font-medium">Link kopieren</th>
+              <th className="px-4 py-3 font-medium" title="Nicht der Klienten-Gesamtlink">
+                Datei-URL
+              </th>
             ) : null}
             <th className="px-4 py-3 font-medium text-right">Aktion</th>
           </tr>

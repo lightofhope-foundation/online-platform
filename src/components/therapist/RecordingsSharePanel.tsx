@@ -20,37 +20,22 @@ export function RecordingsSharePanel({ clientId, initialUrl }: Props) {
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const toClipboardUrl = (absolute: string) => {
-    try {
-      const path = new URL(absolute).pathname;
-      // Localhost: gleiche Origin, damit der Link sofort testbar ist
-      if (window.location.hostname === "localhost") {
-        return `${window.location.origin}${path}`;
-      }
-    } catch {
-      /* keep absolute */
-    }
-    return absolute;
-  };
-
   const ensureAndCopy = () => {
     startTransition(async () => {
       setMessage(null);
-      const res = url
-        ? { ok: true as const, url }
-        : await getOrCreateRecordingsShareLink(clientId);
+      // Immer Server-URL (Prod) — Token bleibt gleich, auch lokal nicht umschreiben
+      const res = await getOrCreateRecordingsShareLink(clientId);
       if (!res.ok) {
         setMessage(res.error);
         return;
       }
-      const copyUrl = toClipboardUrl(res.url);
-      setUrl(copyUrl);
+      setUrl(res.url);
       try {
-        await navigator.clipboard.writeText(copyUrl);
+        await navigator.clipboard.writeText(res.url);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2000);
       } catch {
-        window.prompt("Link kopieren:", copyUrl);
+        window.prompt("Link kopieren:", res.url);
       }
     });
   };
@@ -64,11 +49,10 @@ export function RecordingsSharePanel({ clientId, initialUrl }: Props) {
         setMessage(res.error);
         return;
       }
-      const copyUrl = toClipboardUrl(res.url);
-      setUrl(copyUrl);
-      setMessage("Neuer Link erzeugt. Alter Link ist ungültig.");
+      setUrl(res.url);
+      setMessage("Neuer Link erzeugt. Der alte Gesamtlink ist ungültig.");
       try {
-        await navigator.clipboard.writeText(copyUrl);
+        await navigator.clipboard.writeText(res.url);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2000);
       } catch {
@@ -83,8 +67,9 @@ export function RecordingsSharePanel({ clientId, initialUrl }: Props) {
         Gesamtlink für den Klienten
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-white/55">
-        Ein Link — ohne Login. Zeigt nur freigegebene Aufnahmen, mobil
-        optimiert. Freigabe steuerst du weiterhin pro Sitzung.
+        Diesen einen Link einmal schicken — er bleibt gültig von der ersten bis
+        zur letzten Aufnahme. Neue Videos erscheinen automatisch (wenn
+        freigegeben). Nur „Neuen Link erzeugen“ macht den alten ungültig.
       </p>
 
       {url ? (
