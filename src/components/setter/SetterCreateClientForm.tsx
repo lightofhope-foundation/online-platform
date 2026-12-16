@@ -15,6 +15,8 @@ type Props = {
   defaultEgUserId?: string | null;
   /** Meine Leads: Erstgesprächler ist fest der angemeldete Nutzer */
   lockEg?: boolean;
+  /** Therapeut vorausgewählt → Lead wird sofort Klient */
+  defaultTherapistUserId?: string | null;
   /** Nach Erfolg: Fallback-Liste (z. B. /therapist/leads) */
   cancelHref?: string;
   /**
@@ -30,6 +32,7 @@ export function SetterCreateClientForm({
   channels,
   defaultEgUserId = null,
   lockEg = false,
+  defaultTherapistUserId = null,
   cancelHref = "/setter/leads",
   resolveDetailHref,
 }: Props) {
@@ -50,7 +53,9 @@ export function SetterCreateClientForm({
   const [channelError, setChannelError] = useState<string | null>(null);
   const [channelPending, startChannel] = useTransition();
   const [egUserId, setEgUserId] = useState(defaultEgUserId ?? "");
-  const [therapistUserId, setTherapistUserId] = useState("");
+  const [therapistUserId, setTherapistUserId] = useState(
+    defaultTherapistUserId ?? ""
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -90,10 +95,11 @@ export function SetterCreateClientForm({
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-2xl space-y-6">
       <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/60">
-        Es wird zuerst immer ein <strong className="text-white/80">Lead</strong>{" "}
-        angelegt (Grunddaten). Erstgesprächler zuweisen lässt ihn unter „Meine
-        Leads“ erscheinen. Therapeut zuweisen wandelt den Lead wie gewohnt in
-        einen Klienten um.
+        Ohne Therapeut bleibt es ein{" "}
+        <strong className="text-white/80">Lead</strong>. Mit Therapeut wird
+        sofort ein <strong className="text-white/80">Klient</strong> angelegt
+        und erscheint unter „Meine Klienten“. Erstgesprächler-Zuweisung steuert
+        nur die EG-Listen.
       </p>
 
       <section className="space-y-4">

@@ -29,6 +29,8 @@ function GlassNavLogout() {
       disabled={loading}
       loading={loading}
       aria-busy={loading}
+      aria-label="Ausloggen"
+      title="Ausloggen"
       onClick={async () => {
         if (loading) return;
         setLoading(true);
@@ -42,7 +44,7 @@ function GlassNavLogout() {
       <span className="text-white">
         <LogoutIcon size={18} />
       </span>
-      <span>Ausloggen</span>
+      <span className="sidebar-nav-label">Ausloggen</span>
     </GlassNavButton>
   );
 }
@@ -73,11 +75,11 @@ export function SidebarNav() {
         <img
           src={LOH_LOGO_SRC}
           alt="Light of Hope Foundation"
-          className="h-auto w-[min(180px,90%)] max-h-[72px] object-contain"
+          className="sidebar-nav-logo h-auto w-[min(180px,90%)] max-h-[72px] object-contain transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
         />
       </div>
 
-      <nav className="flex-1 space-y-3 text-white/90">
+      <nav className="flex-1 space-y-2 text-white/90">
         {navItems.map((item) => {
           const isActive = isNavItemActive(pathname, item.href, navArea);
           return (
@@ -93,9 +95,8 @@ export function SidebarNav() {
         <GlassNavLogout />
       </nav>
 
-      <footer className="mt-8 space-y-3 border-t border-white/10 pt-6">
+      <footer className="sidebar-nav-footer mt-8 space-y-3 border-t border-white/10 pt-6">
         <div className="flex justify-center opacity-90">
-          {/* Tree slot — LOH logo placeholder until PNG delivered */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={LOH_LOGO_SRC}

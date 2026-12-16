@@ -9,7 +9,7 @@ import { opTitle } from "@/lib/opPageTitle";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { userHasPortalRole } from "@/lib/userRoles";
 
-export const metadata: Metadata = opTitle("Erstgespraechler", "Meine Leads");
+export const metadata: Metadata = opTitle("Erstgesprächler", "Meine Leads");
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ export default async function MeineEgLeadsPage({
   if (!allowed) {
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/60">
-        Dieser Bereich ist fuer Erstgespraechler.
+        Dieser Bereich ist für Erstgesprächler.
       </div>
     );
   }
@@ -49,25 +49,25 @@ export default async function MeineEgLeadsPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <Link
             href="/setter/eg"
             className="text-sm text-[#63eca9] hover:underline"
           >
-            ← Ueberblick
+            ← Überblick
           </Link>
           <p className="mt-3 text-xs uppercase tracking-[0.18em] text-[#63eca9]/80">
-            Erstgespraechler
+            Erstgesprächler
           </p>
           <h1 className="typo-section mt-1 font-normal text-white">Meine Leads</h1>
-          <Suspense fallback={<div className="mt-3 h-12" />}>
-            <NewLeadLauncher area="eg" defaultEgUserId={user.id} lockEg />
-          </Suspense>
           <p className="mt-3 max-w-3xl text-sm text-white/60">
             Zugewiesene Leads: Notion RP bezahlt oder manuell angelegt. Filter:
-            Google (gruen), Meta (blau), Bark (weiss).
+            Google (grün), Meta (blau), Bark (weiß).
           </p>
         </div>
+        <Suspense fallback={<div className="h-12 w-40" />}>
+          <NewLeadLauncher area="eg" defaultEgUserId={user.id} lockEg />
+        </Suspense>
       </div>
 
       <MeineEgLeadsList

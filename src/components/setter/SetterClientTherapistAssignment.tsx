@@ -52,7 +52,7 @@ export function SetterClientTherapistAssignment({
         <p className="text-sm text-white/70">Aktuell: {currentTherapistLabel}</p>
       ) : (
         <p className="text-sm text-white/50">
-          Noch kein Therapeut — erst nach Lead→Klient-Umwandlung zuweisen.
+          Noch kein Therapeut — Zuweisung wandelt den Lead in einen Klienten um.
         </p>
       )}
 

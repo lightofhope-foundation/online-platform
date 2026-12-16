@@ -13,10 +13,13 @@ export async function NewLeadLauncher({
   area,
   defaultEgUserId = null,
   lockEg = false,
+  defaultTherapistUserId = null,
 }: {
   area: Area;
   defaultEgUserId?: string | null;
   lockEg?: boolean;
+  /** Therapeuten-Ansicht: sich selbst vorauswählen → Lead wird sofort Klient */
+  defaultTherapistUserId?: string | null;
 }) {
   if (!SOFT_RELEASE.manualLeadCreate) return null;
 
@@ -34,6 +37,7 @@ export async function NewLeadLauncher({
       therapistOptions={therapistOptions}
       defaultEgUserId={defaultEgUserId}
       lockEg={lockEg}
+      defaultTherapistUserId={defaultTherapistUserId}
     />
   );
 }

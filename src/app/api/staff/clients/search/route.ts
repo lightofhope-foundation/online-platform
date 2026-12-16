@@ -213,19 +213,20 @@ export async function GET(request: Request) {
     });
   }
 
-  // 2) Intake email / phone — for queries that look like contact data
-  if (hits.length < 20) {
-    const emailToken = tokens.find((t) => t.includes("@")) ?? tokens.join(" ");
-    const phoneish = tokens.find((t) => /\d{4,}/.test(t));
-
-    const { data: byEmail } = await admin
-      .from("clients")
-      .select(
-        "user_id, therapist_user_id, email:intake_data->>email, pipeline_status"
-      )
-      .filter("intake_data->>email", "ilike", `%${emailToken}%`)
-      .is("deleted_at", null)
-      .limit(15);
+  // 2) Intake email / phone — only when query looks like contact data
+  const emailToken = tokens.find((t) => t.includes("@"));
+  const phoneish = tokens.find((t) => /\d{4,}/.test(t));
+  if (hits.length < 20 && (emailToken || phoneish)) {
+    const { data: byEmail } = emailToken
+      ? await admin
+          .from("clients")
+          .select(
+            "user_id, therapist_user_id, email:intake_data->>email, pipeline_status"
+          )
+          .filter("intake_data->>email", "ilike", `%${emailToken}%`)
+          .is("deleted_at", null)
+          .limit(15)
+      : { data: [] as SlimClientRow[] };
 
     let byPhone: SlimClientRow[] = [];
     if (phoneish) {

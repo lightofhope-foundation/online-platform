@@ -13,12 +13,14 @@ type Props = {
   therapistOptions: StaffOption[];
   defaultEgUserId?: string | null;
   lockEg?: boolean;
+  defaultTherapistUserId?: string | null;
 };
 
-function detailHref(area: Area, clientId: string, asClient: boolean): string {
+function detailHref(area: Area, clientId: string, _asClient: boolean): string {
   const id = clientId.toLowerCase();
   if (area === "therapist") {
-    return asClient ? `/therapist/clients/${id}` : "/therapist/leads";
+    // Lead und Klient: gleiche Therapeuten-Akte (kein Setter-Redirect mehr)
+    return `/therapist/clients/${id}`;
   }
   if (area === "eg") {
     return `/setter/users/${id}?view=eg`;
@@ -41,6 +43,7 @@ export function NewLeadButton({
   therapistOptions,
   defaultEgUserId = null,
   lockEg = false,
+  defaultTherapistUserId = null,
 }: Props) {
   const [open, setOpen] = useState(false);
 
@@ -63,7 +66,7 @@ export function NewLeadButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-3 inline-flex items-center gap-2.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-sm text-white transition hover:border-[#63eca9]/45"
+        className="inline-flex shrink-0 items-center gap-2.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-sm text-white transition hover:border-[#63eca9]/45"
       >
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#63eca9] text-lg font-semibold leading-none text-black">
           +
@@ -91,7 +94,7 @@ export function NewLeadButton({
                   Neuen Lead anlegen
                 </h2>
                 <p className="mt-1 text-sm text-white/55">
-                  Nur Lead — Therapeut-Zuweisung wandelt in einen Klienten um.
+                  Optional Therapeut wählen — dann wird der Lead sofort zum Klienten.
                 </p>
               </div>
               <button
@@ -108,6 +111,7 @@ export function NewLeadButton({
               therapistOptions={therapistOptions}
               defaultEgUserId={defaultEgUserId}
               lockEg={lockEg}
+              defaultTherapistUserId={defaultTherapistUserId}
               cancelHref={fallbackHref(area)}
               resolveDetailHref={(clientId, asClient) =>
                 detailHref(area, clientId, asClient)

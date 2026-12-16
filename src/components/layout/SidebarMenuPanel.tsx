@@ -36,7 +36,7 @@ export function SidebarMenuPanel() {
           <SidebarPillar quality="high" />
         </div>
       ) : null}
-      <div className="relative z-10 flex h-full flex-col p-6 sidebar-nav-content">
+      <div className="sidebar-nav-content relative z-10 flex h-full flex-col p-5 transition-[padding] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]">
         <SidebarNav />
       </div>
     </GlassPanel>

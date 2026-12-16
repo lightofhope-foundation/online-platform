@@ -8,10 +8,7 @@ import {
   type LeadIntakeView,
 } from "@/lib/leadVault";
 import { resolvePersonLabel } from "@/lib/formatDisplayName";
-import {
-  formatClientNameWithHold,
-  isOnTherapiePlaetzeForTherapist,
-} from "@/lib/therapiePlaetzeAllowlist";
+import { formatClientNameWithHold } from "@/lib/therapiePlaetzeAllowlist";
 import {
   normalizePipelineStatus,
   type PipelineStatus,
@@ -45,20 +42,22 @@ export type TherapistClientDetail = {
   intake: LeadIntakeView;
   createdAt: string;
   lastLogin: string | null;
+  therapistUserId: string | null;
   /** Soft-release: assigned therapist may edit; others read-only view */
   isAssignedTherapist: boolean;
 };
 
 /**
- * Active = currently assigned + on Therapie-Plätze + not archived.
- * Archived = Therapie abgeschlossen OR ever assigned but no longer current /
- *            not on current plaetze.
+ * Active = aktuell zugewiesen (therapist_user_id) + pipeline client + nicht archiviert.
+ * Archived = Therapie abgeschlossen (archived_at).
+ *
+ * Milanote-Therapieplätze-Allowlist gilt nur für Team-/Plätze-Ansichten — nicht hier.
+ * Sonst fehlen manuell angelegte Klienten (Lead→Therapeut) trotz korrekter Zuweisung.
  */
 export async function loadTherapistClientBoard(
   supabase: AdminClient,
   therapistUserId: string
 ): Promise<{ active: TherapistClientBoardItem[]; archived: TherapistClientBoardItem[] }> {
-  // Softlaunch: only current Therapie-Plätze assignments (no historic clutter)
   // Kein volles intake_data — nur on_hold-Flag (Listen-Payload sonst riesig)
   const { data: currentRows, error } = await supabase
     .from("clients")
@@ -76,24 +75,11 @@ export async function loadTherapistClientBoard(
 
   const clientById = new Map((currentRows ?? []).map((r) => [r.user_id, r]));
 
-  // Softlaunch: History-Lookup überspringen (nur aktuelle Plaetze zählen)
-  const [{ data: profiles }, { data: therapistProfile }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("user_id, client_id, first_name, last_name, display_alias")
-      .in("user_id", allUserIds),
-    supabase
-      .from("profiles")
-      .select("first_name, display_alias")
-      .eq("user_id", therapistUserId)
-      .maybeSingle(),
-  ]);
+  const { data: profiles } = await supabase
+    .from("profiles")
+    .select("user_id, client_id, first_name, last_name, display_alias")
+    .in("user_id", allUserIds);
   const otherByClient = new Map<string, string[]>();
-
-  const therapistName =
-    therapistProfile?.display_alias?.trim() ||
-    therapistProfile?.first_name?.trim() ||
-    "";
 
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
 
@@ -104,15 +90,6 @@ export async function loadTherapistClientBoard(
     const row = clientById.get(userId);
     const profile = profileById.get(userId);
     if (!row || !profile?.client_id) continue;
-
-    const onPlaetze = isOnTherapiePlaetzeForTherapist(
-      therapistName,
-      profile.first_name,
-      profile.last_name,
-      profile.display_alias
-    );
-    // Softlaunch: ignore anyone not on current Therapie-Plätze
-    if (!onPlaetze) continue;
 
     const completed = Boolean(row.archived_at);
     const onHoldRaw = (row as { on_hold?: unknown }).on_hold;
@@ -227,6 +204,7 @@ export async function loadTherapistClientDetail(
     intake,
     createdAt: profile.created_at,
     lastLogin: null,
+    therapistUserId: client.therapist_user_id ?? null,
     isAssignedTherapist: client.therapist_user_id === therapistUserId,
   };
 }

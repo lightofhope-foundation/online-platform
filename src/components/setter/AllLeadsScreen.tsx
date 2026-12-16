@@ -29,13 +29,20 @@ export async function AllLeadsScreen({
   return (
     <div className="space-y-6">
       <div>
-        <Link href={backHref} className="text-sm text-[#63eca9] hover:underline">
-          {backLabel}
-        </Link>
-        <h1 className="mt-2 typo-page-title font-semibold">Leadvault</h1>
-        <Suspense fallback={<div className="mt-3 h-12" />}>
-          <NewLeadLauncher area={area} />
-        </Suspense>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <Link
+              href={backHref}
+              className="text-sm text-[#63eca9] hover:underline"
+            >
+              {backLabel}
+            </Link>
+            <h1 className="mt-2 typo-page-title font-semibold">Leadvault</h1>
+          </div>
+          <Suspense fallback={<div className="h-12 w-40" />}>
+            <NewLeadLauncher area={area} />
+          </Suspense>
+        </div>
         <p className="mt-3 max-w-3xl text-sm text-white/60">
           Alle offenen Leads. Filter nach Kanal und Erstgesprächler, Suche über
           Name, Kontakt, Setter und ID. Neuer Lead bleibt ein Lead, bis ein

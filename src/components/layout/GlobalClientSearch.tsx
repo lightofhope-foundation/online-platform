@@ -67,11 +67,14 @@ export function GlobalClientSearch() {
       setResults([]);
       return;
     }
+    const controller = new AbortController();
+    const query = q.trim();
     const handle = window.setTimeout(() => {
       startTransition(async () => {
         try {
           const res = await fetch(
-            `/api/staff/clients/search?q=${encodeURIComponent(q.trim())}`
+            `/api/staff/clients/search?q=${encodeURIComponent(query)}`,
+            { signal: controller.signal }
           );
           if (!res.ok) {
             setResults([]);
@@ -79,12 +82,16 @@ export function GlobalClientSearch() {
           }
           const data = (await res.json()) as { results?: SearchHit[] };
           setResults(data.results ?? []);
-        } catch {
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") return;
           setResults([]);
         }
       });
     }, 180);
-    return () => window.clearTimeout(handle);
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+    };
   }, [q, enabled]);
 
   const matchLabel = useMemo(() => {

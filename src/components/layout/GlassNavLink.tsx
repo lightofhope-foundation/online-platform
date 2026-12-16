@@ -44,7 +44,7 @@ function GlassNavLinkInner({
       ) : (
         <>
           <span className="text-white">{icon}</span>
-          <span>{label}</span>
+          <span className="sidebar-nav-label">{label}</span>
         </>
       )}
     </span>
@@ -62,6 +62,8 @@ export function GlassNavLink({
   return (
     <Link
       {...props}
+      title={label}
+      aria-label={label}
       className={`glass-nav-link nav-press-link flex items-center gap-3 rounded-full px-5 py-3 text-sm font-medium text-white transition-all ${
         active ? "glass-nav-link-active" : ""
       } ${className}`.trim()}
@@ -78,6 +80,8 @@ type GlassNavButtonProps = {
   onClick?: () => void;
   disabled?: boolean;
   loading?: boolean;
+  title?: string;
+  "aria-label"?: string;
   "aria-busy"?: boolean;
 };
 

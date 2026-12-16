@@ -6,7 +6,7 @@ import { LEAD_CHANNEL_META } from "@/lib/notion/pipelineDb";
 import { opTitle } from "@/lib/opPageTitle";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
-export const metadata: Metadata = opTitle("Erstgespraechler", "Ueberblick");
+export const metadata: Metadata = opTitle("Erstgesprächler", "Überblick");
 
 export const dynamic = "force-dynamic";
 
@@ -53,12 +53,12 @@ export default async function ErstgespraechlerHomePage() {
     <div className="space-y-6">
       <div>
         <p className="text-xs uppercase tracking-[0.18em] text-[#63eca9]/80">
-          Ansicht Erstgespraechler
+          Ansicht Erstgesprächler
         </p>
-        <h1 className="typo-section mt-1 font-normal text-white">Ueberblick</h1>
+        <h1 className="typo-section mt-1 font-normal text-white">Überblick</h1>
         <p className="mt-1 max-w-3xl text-sm text-white/60">
           Karte antippen → gefilterte Liste. Zuweisung unter der Lead-Akte: alle
-          Erstgespraechler waehlbar.
+          Erstgesprächler wählbar.
         </p>
       </div>
 
@@ -90,7 +90,7 @@ export default async function ErstgespraechlerHomePage() {
               {card.value}
             </p>
             <p className="mt-2 text-[11px] text-white/35 group-hover:text-[#63eca9]/80">
-              Liste oeffnen →
+              Liste öffnen →
             </p>
           </Link>
         ))}
@@ -99,7 +99,7 @@ export default async function ErstgespraechlerHomePage() {
       <p className="text-xs text-white/35">
         Klienten:{" "}
         <Link href="/setter/eg/clients" className="text-[#63eca9] hover:underline">
-          oeffnen
+          öffnen
         </Link>
       </p>
     </div>

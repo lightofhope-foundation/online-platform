@@ -6,9 +6,10 @@
 
 :root {
   --bg: #000000;
-  --sidebar-width: 272px;
-  --shell-sidebar-gap: 1.75rem;
-  --shell-content-gutter: 2rem;
+  --sidebar-width: 248px;
+  --sidebar-width-collapsed: 76px;
+  --shell-sidebar-gap: 0.65rem;
+  --shell-content-gutter: 1.15rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -194,7 +195,12 @@ html, body {
   );
 }
 
-/* V2 fixed shell */
+/* V2 fixed shell — einklappbar, Content streckt smooth */
+.shell-v2:not(.shell-v2--ready) .shell-v2-sidebar,
+.shell-v2:not(.shell-v2--ready) .shell-v2-main {
+  transition: none;
+}
+
 .shell-v2-sidebar {
   position: fixed;
   top: 0;
@@ -202,20 +208,36 @@ html, body {
   z-index: 20;
   width: var(--sidebar-width);
   height: 100vh;
-  padding: 1.5rem 0 1.5rem 1.5rem;
+  padding: 1rem 0 1rem 0.65rem;
   box-sizing: border-box;
+  transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shell-v2.is-sidebar-collapsed .shell-v2-sidebar {
+  width: var(--sidebar-width-collapsed);
+  padding-left: 0.4rem;
+  padding-right: 0;
 }
 
 .shell-v2-sidebar .glass-panel,
 .shell-v2-sidebar .shell-sidebar-panel {
   height: 100%;
   overflow-y: auto;
-  border-radius: 24px;
+  overflow-x: hidden;
+  border-radius: 20px;
+  transition: border-radius 0.38s ease;
+}
+
+.shell-v2.is-sidebar-collapsed .shell-v2-sidebar .shell-sidebar-panel {
+  border-radius: 16px;
 }
 
 .shell-v2-main {
   min-height: 100vh;
   width: 100%;
+  transition: margin-left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 1024px) {
@@ -223,12 +245,21 @@ html, body {
     margin-left: calc(var(--sidebar-width) + var(--shell-sidebar-gap));
     width: calc(100% - var(--sidebar-width) - var(--shell-sidebar-gap));
   }
+
+  .shell-v2.is-sidebar-collapsed .shell-v2-main {
+    margin-left: calc(
+      var(--sidebar-width-collapsed) + var(--shell-sidebar-gap)
+    );
+    width: calc(
+      100% - var(--sidebar-width-collapsed) - var(--shell-sidebar-gap)
+    );
+  }
 }
 
 .shell-v2-main-inner {
   margin: 0 auto;
   max-width: 72rem;
-  padding: 1.5rem;
+  padding: 1.25rem;
   padding-bottom: 6rem;
   box-sizing: border-box;
 }
@@ -236,49 +267,131 @@ html, body {
 .shell-v2-main-inner--wide {
   max-width: none;
   width: 100%;
-  padding-top: 1.5rem;
-  padding-bottom: 6rem;
+  padding-top: 1.15rem;
+  padding-bottom: 5rem;
   padding-left: var(--shell-content-gutter);
   padding-right: var(--shell-content-gutter);
 }
 
 @media (min-width: 768px) {
   .shell-v2-main-inner {
-    padding: 2.5rem;
-    padding-bottom: 2.5rem;
+    padding: 1.75rem;
+    padding-bottom: 2rem;
   }
 
   .shell-v2-main-inner--wide {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    padding-left: 2.5rem;
-    padding-right: 2.5rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  :root {
-    --shell-sidebar-gap: 2.25rem;
-    --shell-content-gutter: 2.75rem;
-  }
-
-  .shell-v2-main-inner--wide {
+    padding-top: 1.35rem;
+    padding-bottom: 2.25rem;
     padding-left: var(--shell-content-gutter);
     padding-right: var(--shell-content-gutter);
   }
 }
 
+@media (min-width: 1024px) {
+  :root {
+    --shell-sidebar-gap: 0.75rem;
+    --shell-content-gutter: 1.35rem;
+  }
+}
+
 @media (min-width: 1280px) {
   :root {
-    --shell-sidebar-gap: 2.75rem;
-    --shell-content-gutter: 3.5rem;
+    --shell-sidebar-gap: 0.85rem;
+    --shell-content-gutter: 1.6rem;
   }
 }
 
 @media (min-width: 1536px) {
   :root {
-    --shell-content-gutter: 4rem;
+    --shell-content-gutter: 1.85rem;
   }
+}
+
+/* Collapsed nav: icon rail */
+.shell-v2.is-sidebar-collapsed .sidebar-nav-content {
+  padding: 0.65rem 0.35rem !important;
+}
+
+.shell-v2.is-sidebar-collapsed .sidebar-nav-logo {
+  max-width: 44px;
+  max-height: 44px;
+}
+
+.shell-v2 .sidebar-nav-label {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 12rem;
+  opacity: 1;
+  transition: opacity 0.22s ease, max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shell-v2.is-sidebar-collapsed .sidebar-nav-footer {
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, max-height 0.38s ease, margin 0.38s ease,
+    padding 0.38s ease;
+}
+
+.shell-v2.is-sidebar-collapsed .sidebar-nav-label {
+  max-width: 0;
+  opacity: 0;
+}
+
+.shell-v2.is-sidebar-collapsed .sidebar-light-pillar {
+  opacity: 0.25;
+}
+
+.shell-v2.is-sidebar-collapsed .glass-nav-link {
+  justify-content: center;
+  gap: 0;
+  padding: 0.7rem 0.35rem;
+  border-radius: 14px;
+}
+
+.shell-v2.is-sidebar-collapsed .glass-nav-link-inner {
+  justify-content: center;
+  gap: 0;
+  width: auto;
+}
+
+.shell-sidebar-toggle {
+  position: absolute;
+  top: 1.15rem;
+  right: -0.55rem;
+  z-index: 30;
+  display: none;
+  height: 1.85rem;
+  width: 1.85rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(12, 14, 13, 0.92);
+  color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease, border-color 0.2s ease;
+}
+
+.shell-sidebar-toggle:hover {
+  border-color: rgba(99, 236, 169, 0.55);
+  color: #63eca9;
+}
+
+@media (min-width: 1024px) {
+  .shell-sidebar-toggle {
+    display: inline-flex;
+  }
+}
+
+.shell-v2.is-sidebar-collapsed .shell-sidebar-toggle {
+  transform: rotate(180deg);
+  right: -0.45rem;
 }
 
 .page-bg-fallback {

@@ -59,7 +59,8 @@ function canAssignTherapistRoles(roles: PortalRole[]): boolean {
     userHasPortalRole(roles, "erstgespraechler") ||
     userHasPortalRole(roles, "admin") ||
     userHasPortalRole(roles, "teamlead") ||
-    userHasPortalRole(roles, "setter_closer")
+    userHasPortalRole(roles, "setter_closer") ||
+    userHasPortalRole(roles, "therapist")
   );
 }
 
@@ -360,7 +361,11 @@ export async function setterAssignTherapist(
   therapistUserId: string | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const { roles, supabase } = await checkSetterAccess();
+    // Therapeuten brauchen Zuweisung ohne Setter-Portal (Softlaunch)
+    const user = await getAuthUserFromCookie();
+    if (!user) return { ok: false, error: "Nicht autorisiert." };
+    const roles = await getUserPortalRoles(user.id);
+    const supabase = getSupabaseAdminClient();
 
     if (!canAssignTherapistRoles(roles)) {
       return { ok: false, error: "Keine Berechtigung." };
