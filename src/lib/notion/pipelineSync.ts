@@ -14,6 +14,10 @@ import {
   type NotionProp,
   type PipelineContactMapped,
 } from "@/lib/notion/pipelineDb";
+import {
+  fetchNotionPageBodySections,
+  type NotionPageBodySections,
+} from "@/lib/notion/notionPageBody";
 
 export type PipelineSyncResult = {
   ok: boolean;
@@ -300,13 +304,32 @@ async function loadTherapists(): Promise<TherapistRow[]> {
   return all ?? [];
 }
 
+function emptyPageExtras(): NotionPageBodySections {
+  return {
+    bodyText: null,
+    commentsText: null,
+    addressHint: null,
+    problems: null,
+    sideNote: null,
+    goals: null,
+    expectations: null,
+    valueSet: null,
+    consequences: null,
+    therapistNotes: null,
+  };
+}
+
+function isBlankIntake(value: unknown): boolean {
+  return typeof value !== "string" || !value.trim();
+}
+
 /**
  * Softlaunch: Notion RP bezahlt + noch kein LOH-User → Lead-Akte + EG zuweisen.
- * (Therapeut-Feld-Provision ist Softlaunch deferred.)
+ * Page-Body (Probleme / Side Notes / …) wird standardmäßig mitgeholt.
  */
 export async function provisionLeadsFromNotionRp(opts?: {
   limit?: number;
-  /** Page body/comments — slow; default off for bulk/open path */
+  /** Page body sections — default ON (RP ⇒ volle Akte). Set false only for cheap probes. */
   fetchPageExtras?: boolean;
 }): Promise<{ provisioned: number; errors: string[] }> {
   const admin = getSupabaseAdminClient();
@@ -314,7 +337,7 @@ export async function provisionLeadsFromNotionRp(opts?: {
   const errors: string[] = [];
   let provisioned = 0;
   const limit = opts?.limit ?? 200;
-  const withExtras = opts?.fetchPageExtras === true;
+  const withExtras = opts?.fetchPageExtras !== false;
 
   const { data: pending, error } = await admin
     .from("notion_pipeline_contacts")
@@ -348,8 +371,8 @@ export async function provisionLeadsFromNotionRp(opts?: {
 
     try {
       const pageExtras = withExtras
-        ? await fetchNotionPageExtras(row.notion_page_id)
-        : { bodyText: null, commentsText: null, addressHint: null };
+        ? await fetchNotionPageBodySections(row.notion_page_id)
+        : emptyPageExtras();
       const result = await createLohLeadFromRpContact({
         notionPageId: row.notion_page_id,
         name: row.name,
@@ -361,9 +384,15 @@ export async function provisionLeadsFromNotionRp(opts?: {
         setterName: setterDisplay || null,
         closerName: egDisplay || null,
         sessionStart: row.terminated_at,
-        sideNote: pageExtras.commentsText || null,
-        freeNotes: pageExtras.bodyText || null,
+        problems: pageExtras.problems || null,
+        sideNote: pageExtras.sideNote || null,
+        freeNotes: pageExtras.therapistNotes || null,
         address: pageExtras.addressHint || null,
+        goals: pageExtras.goals || null,
+        expectations: pageExtras.expectations || null,
+        valueSet: pageExtras.valueSet || null,
+        consequences: pageExtras.consequences || null,
+        therapistNotes: pageExtras.therapistNotes || null,
         leadChannel:
           row.source_channel === "google" ||
           row.source_channel === "meta" ||
@@ -399,6 +428,101 @@ export async function provisionLeadsFromNotionRp(opts?: {
   }
 
   return { provisioned, errors };
+}
+
+/**
+ * RP bereits provisioniert, aber Akte ohne Body-Felder → Notion-Seite nachziehen.
+ * Fill-empty-only (überschreibt keine manuell gepflegten Texte).
+ */
+export async function backfillNotionBodyForExistingRpLeads(opts?: {
+  limit?: number;
+}): Promise<{ updated: number; errors: string[] }> {
+  const admin = getSupabaseAdminClient();
+  const limit = opts?.limit ?? 40;
+  const errors: string[] = [];
+  let updated = 0;
+
+  const { data: rows, error } = await admin
+    .from("notion_pipeline_contacts")
+    .select("notion_page_id, name, loh_user_id, rp, rp_select")
+    .not("loh_user_id", "is", null)
+    .eq("archived", false)
+    .or(
+      "rp.eq.true,rp_select.ilike.Yes,rp_select.ilike.Ja,rp_select.ilike.bezahlt"
+    )
+    .order("notion_last_edited", { ascending: false })
+    .limit(Math.max(limit * 3, 60));
+
+  if (error) throw new Error(error.message);
+  if (!rows?.length) return { updated: 0, errors };
+
+  for (const row of rows) {
+    if (updated >= limit) break;
+    if (!row.loh_user_id || !isNotionRpPaid(row.rp, row.rp_select)) continue;
+
+    const { data: clientRow } = await admin
+      .from("clients")
+      .select("intake_data")
+      .eq("user_id", row.loh_user_id)
+      .maybeSingle();
+    if (!clientRow) continue;
+
+    const prev =
+      clientRow.intake_data &&
+      typeof clientRow.intake_data === "object" &&
+      !Array.isArray(clientRow.intake_data)
+        ? (clientRow.intake_data as Record<string, unknown>)
+        : {};
+
+    const needsBody =
+      isBlankIntake(prev.problems) ||
+      isBlankIntake(prev.side_note) ||
+      isBlankIntake(prev.goals) ||
+      isBlankIntake(prev.expectations) ||
+      isBlankIntake(prev.value_set) ||
+      isBlankIntake(prev.consequences) ||
+      isBlankIntake(prev.free_notes);
+    if (!needsBody) continue;
+
+    try {
+      const extras = await fetchNotionPageBodySections(row.notion_page_id);
+      const patch: Record<string, unknown> = { ...prev };
+      let changed = false;
+      const fill = (key: string, value: string | null) => {
+        if (!value?.trim() || !isBlankIntake(prev[key])) return;
+        patch[key] = value.trim();
+        changed = true;
+      };
+      fill("problems", extras.problems);
+      fill("side_note", extras.sideNote);
+      fill("goals", extras.goals);
+      fill("expectations", extras.expectations);
+      fill("value_set", extras.valueSet);
+      fill("consequences", extras.consequences);
+      fill("free_notes", extras.therapistNotes);
+      fill("address", extras.addressHint);
+      if (!changed) continue;
+
+      const { error: upErr } = await admin
+        .from("clients")
+        .update({
+          intake_data: patch as Json,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", row.loh_user_id);
+      if (upErr) {
+        errors.push(`${row.name}: ${upErr.message}`);
+        continue;
+      }
+      updated += 1;
+    } catch (e) {
+      errors.push(
+        `${row.name}: ${e instanceof Error ? e.message : "Body-Backfill fehlgeschlagen"}`
+      );
+    }
+  }
+
+  return { updated, errors };
 }
 
 /**
@@ -500,122 +624,6 @@ async function loadEgStaff(): Promise<TherapistRow[]> {
   return all ?? [];
 }
 
-type NotionPageExtras = {
-  bodyText: string | null;
-  commentsText: string | null;
-  addressHint: string | null;
-};
-
-function plainRichText(
-  rich: { plain_text?: string }[] | undefined
-): string {
-  return (rich ?? []).map((t) => t.plain_text ?? "").join("").trim();
-}
-
-/** Page body + comments for one Notion contact (best-effort; never throws). */
-async function fetchNotionPageExtras(
-  pageId: string
-): Promise<NotionPageExtras> {
-  const empty: NotionPageExtras = {
-    bodyText: null,
-    commentsText: null,
-    addressHint: null,
-  };
-  const token = process.env.NOTION_ACCESS_TOKEN?.trim();
-  if (!token) return empty;
-
-  try {
-    const headers = notionHeaders(token);
-    const bodyParts: string[] = [];
-    let cursor: string | null = null;
-    for (let i = 0; i < 5; i += 1) {
-      const url = new URL(
-        `https://api.notion.com/v1/blocks/${pageId}/children`
-      );
-      url.searchParams.set("page_size", "50");
-      if (cursor) url.searchParams.set("start_cursor", cursor);
-      const res = await fetch(url, { headers, cache: "no-store" });
-      if (!res.ok) break;
-      const json = (await res.json()) as {
-        results?: {
-          type?: string;
-          paragraph?: { rich_text?: { plain_text?: string }[] };
-          heading_1?: { rich_text?: { plain_text?: string }[] };
-          heading_2?: { rich_text?: { plain_text?: string }[] };
-          heading_3?: { rich_text?: { plain_text?: string }[] };
-          bulleted_list_item?: { rich_text?: { plain_text?: string }[] };
-          numbered_list_item?: { rich_text?: { plain_text?: string }[] };
-          callout?: { rich_text?: { plain_text?: string }[] };
-          quote?: { rich_text?: { plain_text?: string }[] };
-          to_do?: { rich_text?: { plain_text?: string }[] };
-        }[];
-        has_more?: boolean;
-        next_cursor?: string | null;
-      };
-      for (const block of json.results ?? []) {
-        const type = block.type ?? "";
-        const rich =
-          (
-            block as Record<
-              string,
-              { rich_text?: { plain_text?: string }[] } | undefined
-            >
-          )[type]?.rich_text ?? [];
-        const text = plainRichText(rich);
-        if (text) bodyParts.push(text);
-      }
-      if (!json.has_more || !json.next_cursor) break;
-      cursor = json.next_cursor;
-    }
-
-    const bodyText = bodyParts.join("\n").trim() || null;
-    let addressHint: string | null = null;
-    if (bodyText) {
-      const addr = bodyText.match(
-        /(?:adresse|address|wohnsitz)\s*[:\-]?\s*([^\n]{8,120})/i
-      );
-      if (addr?.[1]) addressHint = addr[1].trim();
-      else {
-        const street = bodyText.match(
-          /\b([A-ZÄÖÜ][a-zäöüß\-]+(?:str(?:aße|\.)?|weg|platz|allee)\s+\d+[a-zA-Z]?[^\n]{0,40})/
-        );
-        if (street?.[1]) addressHint = street[1].trim();
-      }
-    }
-
-    let commentsText: string | null = null;
-    try {
-      const cRes = await fetch(
-        `https://api.notion.com/v1/comments?block_id=${encodeURIComponent(pageId)}`,
-        { headers, cache: "no-store" }
-      );
-      if (cRes.ok) {
-        const cJson = (await cRes.json()) as {
-          results?: {
-            rich_text?: { plain_text?: string }[];
-            created_by?: { name?: string | null };
-          }[];
-        };
-        const lines = (cJson.results ?? [])
-          .map((c) => {
-            const t = plainRichText(c.rich_text);
-            if (!t) return "";
-            const who = c.created_by?.name?.trim();
-            return who ? `${who}: ${t}` : t;
-          })
-          .filter(Boolean);
-        commentsText = lines.length ? lines.join("\n") : null;
-      }
-    } catch {
-      /* comments optional */
-    }
-
-    return { bodyText, commentsText, addressHint };
-  } catch {
-    return empty;
-  }
-}
-
 /** Softlaunch: RP → Lead (kein Therapeut). */
 export async function createLohLeadFromRpContact(input: {
   notionPageId: string;
@@ -628,9 +636,16 @@ export async function createLohLeadFromRpContact(input: {
   setterName?: string | null;
   closerName?: string | null;
   sessionStart?: string | null;
+  /** Notion page body section „Probleme“ */
+  problems?: string | null;
   sideNote?: string | null;
   freeNotes?: string | null;
   address?: string | null;
+  goals?: string | null;
+  expectations?: string | null;
+  valueSet?: string | null;
+  consequences?: string | null;
+  therapistNotes?: string | null;
   leadChannel?: "bark" | "google" | "meta" | null;
   /** Notion last_edited when RP was seen — for Historie */
   rpSetAt?: string | null;
@@ -658,28 +673,56 @@ export async function createLohLeadFromRpContact(input: {
         ? (clientRow.intake_data as Record<string, unknown>)
         : {};
     const patch: Record<string, unknown> = { ...prev };
-    if (input.setterName && !prev.setter_name) patch.setter_name = input.setterName;
-    if (input.closerName && !prev.closer_name) patch.closer_name = input.closerName;
-    if (input.infotext && !prev.notion_infotext) {
-      patch.notion_infotext = input.infotext;
-      // Nur freier Setter-Kommentar → Probleme; Bark-Fragebogen bleibt Infotext
-      if (
-        !prev.problems &&
-        !looksLikeBarkQuestionnaire(input.infotext)
-      ) {
-        patch.problems = input.infotext;
-      }
+    if (input.setterName && isBlankIntake(prev.setter_name)) {
+      patch.setter_name = input.setterName;
     }
-    if (input.phone && !prev.phone) patch.phone = input.phone;
-    if (input.email && !prev.email) patch.email = input.email;
-    if (input.therapieart && !prev.therapieart) patch.therapieart = input.therapieart;
-    if (input.sessionStart && !prev.session_start) {
+    if (input.closerName && isBlankIntake(prev.closer_name)) {
+      patch.closer_name = input.closerName;
+    }
+    if (input.infotext && isBlankIntake(prev.notion_infotext)) {
+      patch.notion_infotext = input.infotext;
+    }
+    // Body-Probleme hat Vorrang; sonst nur nicht-Bark-Infotext → Probleme
+    if (input.problems && isBlankIntake(prev.problems)) {
+      patch.problems = input.problems;
+    } else if (
+      input.infotext &&
+      isBlankIntake(prev.problems) &&
+      !looksLikeBarkQuestionnaire(input.infotext)
+    ) {
+      patch.problems = input.infotext;
+    }
+    if (input.phone && isBlankIntake(prev.phone)) patch.phone = input.phone;
+    if (input.email && isBlankIntake(prev.email)) patch.email = input.email;
+    if (input.therapieart && isBlankIntake(prev.therapieart)) {
+      patch.therapieart = input.therapieart;
+    }
+    if (input.sessionStart && isBlankIntake(prev.session_start)) {
       patch.session_start = input.sessionStart;
     }
-    if (input.sideNote && !prev.side_note) patch.side_note = input.sideNote;
-    if (input.freeNotes && !prev.free_notes) patch.free_notes = input.freeNotes;
-    if (input.address && !prev.address) patch.address = input.address;
-    if (input.leadChannel && !prev.lead_channel) {
+    if (input.sideNote && isBlankIntake(prev.side_note)) {
+      patch.side_note = input.sideNote;
+    }
+    if (input.freeNotes && isBlankIntake(prev.free_notes)) {
+      patch.free_notes = input.freeNotes;
+    }
+    if (input.address && isBlankIntake(prev.address)) {
+      patch.address = input.address;
+    }
+    if (input.goals && isBlankIntake(prev.goals)) patch.goals = input.goals;
+    if (input.expectations && isBlankIntake(prev.expectations)) {
+      patch.expectations = input.expectations;
+    }
+    if (input.valueSet && isBlankIntake(prev.value_set)) {
+      patch.value_set = input.valueSet;
+    }
+    if (input.consequences && isBlankIntake(prev.consequences)) {
+      patch.consequences = input.consequences;
+    }
+    if (input.therapistNotes && isBlankIntake(prev.free_notes)) {
+      patch.free_notes = input.therapistNotes;
+    }
+    if (input.leadChannel && isBlankIntake(prev.lead_channel)) {
       patch.lead_channel = input.leadChannel;
     }
 
@@ -773,6 +816,11 @@ export async function createLohLeadFromRpContact(input: {
       ? (clientRow.intake_data as Record<string, unknown>)
       : {};
 
+  const problemsFromBody = input.problems?.trim() || null;
+  const problemsFromInfotext =
+    input.infotext && !looksLikeBarkQuestionnaire(input.infotext)
+      ? input.infotext
+      : null;
   const intake = {
     ...prev,
     email: email || prev.email,
@@ -781,15 +829,27 @@ export async function createLohLeadFromRpContact(input: {
     notion_page_id: input.notionPageId,
     notion_infotext: input.infotext || prev.notion_infotext,
     problems:
-      prev.problems ||
-      (input.infotext && !looksLikeBarkQuestionnaire(input.infotext)
-        ? input.infotext
-        : undefined),
+      (typeof prev.problems === "string" && prev.problems.trim()
+        ? prev.problems
+        : null) ||
+      problemsFromBody ||
+      problemsFromInfotext ||
+      undefined,
     setter_name: input.setterName || prev.setter_name,
     closer_name: input.closerName || prev.closer_name,
     session_start: input.sessionStart || prev.session_start,
     side_note: input.sideNote || prev.side_note,
-    free_notes: input.freeNotes || prev.free_notes,
+    free_notes:
+      (typeof prev.free_notes === "string" && prev.free_notes.trim()
+        ? prev.free_notes
+        : null) ||
+      input.therapistNotes ||
+      input.freeNotes ||
+      undefined,
+    goals: input.goals || prev.goals,
+    expectations: input.expectations || prev.expectations,
+    value_set: input.valueSet || prev.value_set,
+    consequences: input.consequences || prev.consequences,
     address: input.address || prev.address,
     lead_channel: input.leadChannel || prev.lead_channel || "bark",
     source: prev.source ?? input.source,
@@ -1109,9 +1169,15 @@ export async function syncNotionPipeline(opts?: {
     let clientsProvisioned = 0;
     let provisionErrors: string[] = [];
     if (provisionMode === "rp_leads") {
-      const prov = await provisionLeadsFromNotionRp();
+      const prov = await provisionLeadsFromNotionRp({ fetchPageExtras: true });
       clientsProvisioned = prov.provisioned;
       provisionErrors = prov.errors;
+      // Bestehende RP-Akten ohne Probleme/Side Note nachziehen (z. B. Jasmin)
+      const backfill = await backfillNotionBodyForExistingRpLeads({
+        limit: 40,
+      });
+      clientsProvisioned += backfill.updated;
+      provisionErrors.push(...backfill.errors);
     } else if (provisionMode === "therapeut_clients") {
       const prov = await provisionClientsFromNotionTherapeut();
       clientsProvisioned = prov.provisioned;

@@ -38,7 +38,8 @@ export function maybeSyncNotionOnLeadsOpen(): void {
         return;
       }
 
-      await provisionLeadsFromNotionRp({ fetchPageExtras: false });
+      // Auch bei frischem Sync: neue RP-Leads inkl. Notion-Body-Abschnitte
+      await provisionLeadsFromNotionRp({ fetchPageExtras: true });
     } catch {
       /* background only */
     }
